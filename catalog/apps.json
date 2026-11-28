@@ -153,6 +153,28 @@
       "interactive": true
     },
     {
+      "id": "deluge-files",
+      "name": "Deluge files",
+      "category": "File Management",
+      "desc": "What Deluge downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
+      "units": [],
+      "web": "/deluge.downloads/",
+      "requires": ["deluge", "nginx"],
+      "core": true,
+      "paths": {
+        "theme": "/srv/fancyindex/flat-theme",
+        "config": "/etc/nginx/snippets/fancyindex.conf"
+      },
+      "version": {
+        "cmd": "head -c 4096 /srv/fancyindex/flat-theme/header.html",
+        "re": "\\?v=([0-9]+(?:\\.[0-9]+)*)"
+      },
+      "latest": {
+        "github": "3z3qu13l/nginx-fancyindex-flat-theme"
+      },
+      "upgrade": "box update"
+    },
+    {
       "id": "duckdns",
       "name": "DuckDNS",
       "category": "Utilities",
@@ -664,6 +686,28 @@
       "interactive": true
     },
     {
+      "id": "qbittorrent-files",
+      "name": "qBittorrent files",
+      "category": "File Management",
+      "desc": "What qBittorrent downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
+      "units": [],
+      "web": "/qbittorrent.downloads/",
+      "requires": ["qbittorrent", "nginx"],
+      "core": true,
+      "paths": {
+        "theme": "/srv/fancyindex/flat-theme",
+        "config": "/etc/nginx/snippets/fancyindex.conf"
+      },
+      "version": {
+        "cmd": "head -c 4096 /srv/fancyindex/flat-theme/header.html",
+        "re": "\\?v=([0-9]+(?:\\.[0-9]+)*)"
+      },
+      "latest": {
+        "github": "3z3qu13l/nginx-fancyindex-flat-theme"
+      },
+      "upgrade": "box update"
+    },
+    {
       "id": "quassel",
       "name": "Quassel",
       "category": "Communication",
@@ -775,6 +819,28 @@
       },
       "interactive": true,
       "removeInteractive": true
+    },
+    {
+      "id": "rtorrent-files",
+      "name": "rTorrent files",
+      "category": "File Management",
+      "desc": "What rTorrent downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
+      "units": [],
+      "web": "/rtorrent.downloads/",
+      "requires": ["rutorrent", "nginx"],
+      "core": true,
+      "paths": {
+        "theme": "/srv/fancyindex/flat-theme",
+        "config": "/etc/nginx/snippets/fancyindex.conf"
+      },
+      "version": {
+        "cmd": "head -c 4096 /srv/fancyindex/flat-theme/header.html",
+        "re": "\\?v=([0-9]+(?:\\.[0-9]+)*)"
+      },
+      "latest": {
+        "github": "3z3qu13l/nginx-fancyindex-flat-theme"
+      },
+      "upgrade": "box update"
     },
     {
       "id": "rutorrent",
@@ -1001,6 +1067,28 @@
       "latest": {
         "apt": "transmission-daemon"
       }
+    },
+    {
+      "id": "transmission-files",
+      "name": "Transmission files",
+      "category": "File Management",
+      "desc": "What Transmission downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
+      "units": [],
+      "web": "/transmission.downloads/",
+      "requires": ["transmission", "nginx"],
+      "core": true,
+      "paths": {
+        "theme": "/srv/fancyindex/flat-theme",
+        "config": "/etc/nginx/snippets/fancyindex.conf"
+      },
+      "version": {
+        "cmd": "head -c 4096 /srv/fancyindex/flat-theme/header.html",
+        "re": "\\?v=([0-9]+(?:\\.[0-9]+)*)"
+      },
+      "latest": {
+        "github": "3z3qu13l/nginx-fancyindex-flat-theme"
+      },
+      "upgrade": "box update"
     },
     {
       "id": "vsftpd",

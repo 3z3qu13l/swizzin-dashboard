@@ -21,7 +21,8 @@ function Chip({ to, tone, children }: { to: string; tone: 'danger' | 'info' | 'w
 
 function OpenApps() {
   const apps = useApps()
-  const list = (apps.data?.apps ?? []).filter((a) => a.installed && appUrl(a) && isRunning(a))
+  // a web page with no service of its own (ruTorrent, a directory listing) is always there to open
+  const list = (apps.data?.apps ?? []).filter((a) => a.installed && appUrl(a) && (isRunning(a) || a.status === 'none'))
   return (
     <Card>
       <CardHead icon={<LayoutGrid className="size-4" />} title="Open an app" hint={apps.data ? `${list.length} running with a web page` : undefined} />

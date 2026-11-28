@@ -229,7 +229,7 @@ async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<AppUpda
       available: release?.version ?? null,
       state: cmp == null ? 'unknown' : cmp > 0 ? 'update' : 'current',
       checkedAt: release?.at ?? null,
-      command: upgrade.has(app.id) ? `box upgrade ${app.id}` : null,
+      command: app.upgrade ?? (upgrade.has(app.id) ? `box upgrade ${app.id}` : null),
     }
   }
   if (pkg && !app.latest?.github) {
@@ -251,10 +251,25 @@ async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<AppUpda
 export async function appUpdates(): Promise<AppUpdate[]> {
   // without the helper, only the box upgrade commands are missing
   const [installed, scripts] = await Promise.all([installedIds(), boxScripts().catch(() => ({ upgrade: new Set<string>() }))])
-  // swizdash has its own row, next to swizzin
-  const apps = catalog.apps.filter((a) => installed.has(a.id) && a.id !== 'swizdash')
+  // swizdash has its own row, next to swizzin;
+  // the listings of several clients share one theme: a single row for it
+  const seen = new Set<string>()
+  const apps = catalog.apps.filter((a) => {
+    if (!installed.has(a.id) || a.id === 'swizdash') return false
+    const shared = a.requires && a.latest?.github
+    if (!shared) return true
+    if (seen.has(shared)) return false
+    seen.add(shared)
+    return true
+  })
   const rows = await Promise.all(apps.map((a) => appUpdate(a, scripts.upgrade)))
-  return rows.filter((r): r is AppUpdate => r !== null)
+  return rows
+    .filter((r): r is AppUpdate => r !== null)
+    .map((r) => {
+      const a = catalog.apps.find((x) => x.id === r.id)
+      // the shared row stands for every listing, not the client that came first
+      return a?.requires && a.latest?.github ? { ...r, name: a.latest.github.split('/')[1] } : r
+    })
 }
 
 // ---------- RAID ----------

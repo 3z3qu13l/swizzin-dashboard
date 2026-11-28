@@ -8,6 +8,8 @@ export function useAttention() {
   const software = useSoftwareUpdates()
   const packages = useUpdates()
   const installed = listedApps(apps.data?.apps ?? [])
+  // "X of Y apps are running" counts the apps that run something: not ruTorrent or a directory listing
+  const services = installed.filter((a) => a.status !== 'none')
   const failed = installed.filter((a) => a.status === 'failed')
   const apps2update = (appUpdates.data ?? []).filter((u) => u.state === 'update').length
   const self = (software.data ?? []).filter((s) => s.state === 'update').length
@@ -16,8 +18,8 @@ export function useAttention() {
     loaded: !!apps.data,
     checked: !!(apps.data && appUpdates.data && software.data && packages.data),
     failedCheck: !!(apps.error || appUpdates.error || software.error || packages.error),
-    installed: installed.length,
-    running: installed.filter(isRunning).length,
+    installed: services.length,
+    running: services.filter(isRunning).length,
     failed,
     apps2update,
     self,
