@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import type { TorrentStatus } from '@/lib/api'
+import type { Download, TorrentStatus } from '@/lib/api'
 import { useDownloads } from '@/lib/queries'
 import { ago, bytes, cn, pct, rate } from '@/lib/format'
-import { usePaged } from '@/lib/hooks'
+import { usePaged, useSorted } from '@/lib/hooks'
 import type { Tone } from '@/lib/status'
 import { clientNames, downloadKey } from '@/lib/downloads'
-import { Badge, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
+import { Badge, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, SortHeader, Spinner } from '@/components/ui'
 import { BandwidthChart } from './SystemCharts'
 
 const statusLabel: Record<TorrentStatus, string> = {
@@ -28,6 +28,18 @@ const tiles: { status: TorrentStatus; label: string; ring: string }[] = [
   { status: 'stopped', label: 'Stopped', ring: 'aria-pressed:ring-muted' },
   { status: 'error', label: 'Errors', ring: 'aria-pressed:ring-danger' },
 ]
+
+type Row = Download['items'][number] & Pick<Download, 'client' | 'user'>
+// status sorts in the order of the tiles, from the busiest to the stuck
+const columns = {
+  name: (r: Row) => r.name,
+  client: (r: Row) => `${clientNames[r.client]} ${r.user}`,
+  status: (r: Row) => tiles.findIndex((t) => t.status === r.status),
+  progress: (r: Row) => r.progress,
+  size: (r: Row) => r.size,
+  ratio: (r: Row) => r.ratio,
+}
+const largestFirst = ['progress', 'size', 'ratio'] as const
 
 /** Torrents of every client and user, read only: the clients' own pages manage them. */
 export function Downloads() {
@@ -49,10 +61,12 @@ export function Downloads() {
     const t = text.trim().toLowerCase()
     return list
       .filter((d) => !client || downloadKey(d) === client)
-      .flatMap((d) => d.items.map((i) => ({ ...i, client: d.client, user: d.user })))
+      .flatMap((d): Row[] => d.items.map((i) => ({ ...i, client: d.client, user: d.user })))
       .filter((i) => (!status || i.status === status) && (!t || i.name.toLowerCase().includes(t)))
   }, [list, client, status, text])
-  const { shown, pager, reset } = usePaged(rows)
+  const { sorted, sort, toggle } = useSorted(rows, columns, largestFirst)
+  const { shown, pager, reset } = usePaged(sorted)
+  const sortBy = (c: keyof typeof columns) => (toggle(c), reset())
 
   // the tiles and the clients both filter the list, kept in the address so it survives a reload
   const filter = (k: 'status' | 'client', v: string | null) => {
@@ -137,14 +151,12 @@ export function Downloads() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted">
-                      <th className="py-2 pl-5 font-medium">Name</th>
-                      <th className="hidden px-3 font-medium md:table-cell">Client</th>
-                      <th className="px-3 font-medium">Status</th>
-                      <th className="hidden w-36 px-3 font-medium sm:table-cell">Progress</th>
-                      <th className="hidden px-3 text-right font-medium sm:table-cell">Size</th>
-                      <th className="pr-5 text-right font-medium" title="Uploaded divided by downloaded">
-                        Ratio
-                      </th>
+                      <SortHeader label="Name" column="name" sort={sort} onSort={sortBy} className="py-2 pl-5" />
+                      <SortHeader label="Client" column="client" sort={sort} onSort={sortBy} className="hidden px-3 md:table-cell" />
+                      <SortHeader label="Status" column="status" sort={sort} onSort={sortBy} className="px-3" />
+                      <SortHeader label="Progress" column="progress" sort={sort} onSort={sortBy} className="hidden w-36 px-3 sm:table-cell" />
+                      <SortHeader label="Size" column="size" sort={sort} onSort={sortBy} right className="hidden px-3 sm:table-cell" />
+                      <SortHeader label="Ratio" column="ratio" sort={sort} onSort={sortBy} right className="pr-5" title="Uploaded divided by downloaded" />
                     </tr>
                   </thead>
                   <tbody>
