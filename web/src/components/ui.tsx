@@ -1,9 +1,10 @@
-// Small shared components: buttons, cards, dialogs, menus, pager, status dots.
+// Small shared components: buttons, cards, dialogs, menus, pager, sortable headers, status dots.
 
 import { Dialog as D, DropdownMenu as M } from 'radix-ui'
-import { Copy, Loader2, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Copy, Loader2, Search, X } from 'lucide-react'
 import { useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cn } from '@/lib/format'
+import type { Sort } from '@/lib/hooks'
 import type { Status } from '@/lib/api'
 import type { Tone } from '@/lib/status'
 
@@ -288,6 +289,41 @@ export function Pager({
         </Button>
       </div>
     </div>
+  )
+}
+
+/** Header cell of a column the table sorts by (see useSorted): click to sort, again to reverse. */
+export function SortHeader<K extends string>({
+  label,
+  column,
+  sort,
+  onSort,
+  className,
+  right,
+  title,
+}: {
+  label: string
+  column: K
+  sort: Sort<K>
+  onSort: (column: K) => void
+  className?: string
+  right?: boolean
+  title?: string
+}) {
+  const on = sort?.key === column
+  const Icon = !on ? ChevronsUpDown : sort.desc ? ArrowDown : ArrowUp
+  return (
+    <th className={cn('font-medium', right && 'text-right', className)} aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+      <button
+        type="button"
+        title={title}
+        onClick={() => onSort(column)}
+        className={cn('-my-1 inline-flex items-center gap-1 rounded py-1 hover:text-text', on && 'text-text', right && 'flex-row-reverse')}
+      >
+        {label}
+        <Icon className={cn('size-3', !on && 'opacity-40')} aria-hidden />
+      </button>
+    </th>
   )
 }
 

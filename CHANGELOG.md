@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Downloads: the torrent table sorts by name, client, status, progress, size or ratio. A click on a column's header sorts it, a second click reverses the order. Progress, size and ratio sort the largest first, status in the order of the tiles. The sort lasts until the page is left; the filters and "Show all" keep it. The header and the sorting are shared pieces (`SortHeader` in `components/ui.tsx`, `useSorted` in `lib/hooks.ts`).
+
 ## 0.1.10
 
 - The Home, Apps and Updates pages no longer load the charts library (184 kB gzipped).

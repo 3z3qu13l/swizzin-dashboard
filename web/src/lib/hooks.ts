@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const read = () => {
   const s = getComputedStyle(document.documentElement)
@@ -25,6 +25,32 @@ export function useNow(everyMs = 5000): number {
     return () => clearInterval(t)
   }, [everyMs])
   return now
+}
+
+export type Sort<K extends string> = { key: K; desc: boolean } | null
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/**
+ * `rows` sorted by the column the user picked, as they came until one is. `by` reads each column's
+ * value (define it outside the component: it is a dependency of the sort); a first click sorts
+ * ascending, or descending for the keys in `descFirst` (the largest first), a second click reverses
+ * it. Ties keep their order.
+ */
+export function useSorted<T, K extends string>(rows: T[], by: Record<K, (row: T) => string | number>, descFirst: readonly NoInfer<K>[] = []) {
+  const [sort, setSort] = useState<Sort<K>>(null)
+  const sorted = useMemo(() => {
+    if (!sort) return rows
+    const value = by[sort.key]
+    const dir = sort.desc ? -1 : 1
+    return [...rows].sort((a, b) => {
+      const x = value(a)
+      const y = value(b)
+      return dir * (typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y)))
+    })
+  }, [rows, by, sort])
+  const toggle = (key: K) => setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: descFirst.includes(key) }))
+  return { sorted, sort, toggle }
 }
 
 /** One page of `rows` and the props of its Pager. When the list shrinks, the page never stays past the end. */
