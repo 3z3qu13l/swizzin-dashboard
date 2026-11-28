@@ -47,6 +47,18 @@ export interface CatalogApp {
   removeInteractive?: boolean
   /** managed with box over SSH only (nginx, quota, swizdash): never installed or removed from the page */
   core?: boolean
+  /**
+   * an entry without a swizzin script of its own (a torrent client's directory listing): installed when
+   * every one of these /install/.<id>.lock exists, instead of its own; list the app whose script writes
+   * its nginx location (ruTorrent for /rtorrent.downloads). Keep it `core`. Entries that share
+   * latest.github get one row in the updates, named after the repository.
+   */
+  requires?: string[]
+  /**
+   * the command that installs the newer GitHub release, when it is not `box upgrade <id>` (ignored for
+   * apt). `box update` only installs a release once swizzin pins it, as for swizdash.
+   */
+  upgrade?: string
 }
 
 interface Catalog {
@@ -61,6 +73,7 @@ export function catalogApp(id: string): CatalogApp | undefined {
   return byId.get(id)
 }
 
+/** the swizzin locks, and the catalog entries whose `requires` locks are all there */
 export async function installedIds(): Promise<Set<string>> {
   const out = new Set<string>()
   try {
@@ -71,6 +84,7 @@ export async function installedIds(): Promise<Set<string>> {
   } catch {
     // not a swizzin server
   }
+  for (const a of catalog.apps) if (a.requires?.every((id) => out.has(id))) out.add(a.id)
   return out
 }
 
@@ -240,7 +254,8 @@ export async function listApps(): Promise<AppRow[]> {
         )
       }
       let note: string | null = null
-      if (app.core) note = `${app.name} is managed with box over SSH`
+      if (app.requires) note = `Comes with ${app.requires.map((id) => byId.get(id)?.name ?? id).join(' and ')}`
+      else if (app.core) note = `${app.name} is managed with box over SSH`
       else if (!isInstalled && app.interactive) note = `The installer asks questions: run box install ${app.id} over SSH`
       else if (isInstalled && app.removeInteractive) note = `Removal asks questions: run box remove ${app.id} over SSH`
       return {

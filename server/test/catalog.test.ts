@@ -17,6 +17,16 @@ test('every app is complete and its id is unique', () => {
   }
 })
 
+test('an entry that requires other apps names catalog apps and is managed with box', () => {
+  const ids = new Set(catalog.apps.map((a: { id: string }) => a.id))
+  for (const a of catalog.apps) {
+    if (!a.requires) continue
+    assert.ok(a.core, `${a.id}: requires without core`)
+    assert.ok(a.requires.length > 0, a.id)
+    for (const r of a.requires) assert.ok(ids.has(r) && r !== a.id, `${a.id}: unknown ${r}`)
+  }
+})
+
 test('units match what the helper accepts', () => {
   for (const a of catalog.apps) for (const u of a.units) assert.match(u, /^[a-z0-9-]{1,40}@?$/, `${a.id}: ${u}`)
 })

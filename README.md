@@ -50,7 +50,7 @@ The dashboard can start services and run `box` as root, so every layer limits wh
 
 ### The catalog
 
-`catalog/apps.json` describes the apps `box` can install: category, systemd units (a trailing `@` is a per-user unit), web path, files, where the API key is, how to read the version, and whether the installer asks questions. An app missing from the catalog is not shown. Each field is described on `CatalogApp` in `server/src/apps.ts`.
+`catalog/apps.json` describes the apps `box` can install, and the pages that come with them (a torrent client's directory listing): category, systemd units (a trailing `@` is a per-user unit), web path, files, where the API key is, how to read the version, and whether the installer asks questions. An app missing from the catalog is not shown. Each field is described on `CatalogApp` in `server/src/apps.ts`.
 
 ### Code layout
 
