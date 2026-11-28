@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
 
 - Each torrent client's directory listing (nginx fancyindex, with the flat theme) has its own entry: rTorrent files, Deluge files, qBittorrent files and Transmission files, in File Management. An entry shows once its client's web page and nginx are installed (ruTorrent writes the rTorrent listing), opens `/<client>.downloads/` from Apps, the menu's Open list and the Home page, and shows the theme's version. A newer release of [3z3qu13l/nginx-fancyindex-flat-theme](https://github.com/3z3qu13l/nginx-fancyindex-flat-theme) is listed once in Updates, under that name, with `box update`, which installs it once swizzin pins it.
 - Home: "X of Y apps are running" leaves out the apps that run no service of their own (ruTorrent, the listings), and "Open an app" lists them.
