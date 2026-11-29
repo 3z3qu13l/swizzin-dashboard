@@ -3,7 +3,7 @@ import { Package, RefreshCw } from 'lucide-react'
 import { serverTime } from '@/lib/api'
 import { useSoftwareUpdates, useUpdates } from '@/lib/queries'
 import { ago } from '@/lib/format'
-import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Spinner, wide } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Spinner, Wide } from '@/components/ui'
 import { useLayout } from '@/lib/layout'
 import { AppUpdates } from './AppUpdates'
 
@@ -127,9 +127,9 @@ export function UpdatesPage() {
         <Board>
           <Software />
           <SystemPackages />
-          <div className={wide}>
+          <Wide>
             <AppUpdates />
-          </div>
+          </Wide>
         </Board>
       ) : (
         <>

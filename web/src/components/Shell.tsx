@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import {
   ChevronDown,
@@ -109,9 +109,9 @@ function Software({ onNavigate }: { onNavigate: () => void }) {
   )
 }
 
-function SearchBox() {
+/** `q` lives in Shell: a layout switch replaces the header, and the text typed must stay */
+function SearchBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
   const apps = useApps()
-  const [q, setQ] = useState('')
   const hits = q.trim() ? (apps.data?.apps ?? []).filter((a) => a.installed && a.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
   return (
     <div className="relative w-full max-w-sm min-w-0">
@@ -195,78 +195,29 @@ function Count({ page }: { page: ReturnType<typeof usePages>[number] }) {
   ) : null
 }
 
-type ShellProps = { children: ReactNode; picker: ReactNode }
-
-/** A layout switch swaps the shells, and the page inside with its local state (search text, unfolded row). */
+/**
+ * Both layouts keep the page at the same place in the tree, so a layout switch keeps its local state (search text,
+ * unfolded app): only the menu and the header change. The theme menu's open state and the header search live here for the same reason.
+ */
 export function Shell({ children }: { children: ReactNode }) {
+  const mosaique = useLayout() === 'mosaique'
   const [themeOpen, setThemeOpen] = useState(false)
   const picker = <ThemePicker open={themeOpen} onOpenChange={setThemeOpen} />
-  return useLayout() === 'mosaique' ? <TopShell picker={picker}>{children}</TopShell> : <SideShell picker={picker}>{children}</SideShell>
-}
-
-/** Mosaïque: the menu in the header, the page below at full width. Below the lg width the menu shows icons only, and on a phone the search moves to a second row. */
-function TopShell({ children, picker }: ShellProps) {
-  const pages = usePages()
-  const meta = useMeta()
-  const link = ({ isActive }: { isActive: boolean }) =>
-    cn(
-      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-      isActive ? 'bg-surface-2 text-text shadow-[inset_0_1px_0_var(--hi)]' : 'text-muted hover:bg-surface-2/60 hover:text-text',
-    )
-  return (
-    <div className="min-h-screen">
-      <header className="glass frost sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-6 md:h-16 md:flex-nowrap md:py-0">
-        {/* the sidebar's "Signed in as" line, which Mosaïque has no room for */}
-        <img
-          src="/favicon.svg"
-          alt=""
-          className="size-7 shrink-0"
-          title={meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : undefined}
-        />
-        <span className="hidden text-lg font-bold tracking-tight lg:inline">swizdash</span>
-        <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ml-4">
-          {pages.map((p) => (
-            <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} title={p.label}>
-              <p.icon className="size-4" aria-hidden />
-              <span className="sr-only lg:not-sr-only">{p.label}</span>
-              <Count page={p} />
-            </NavLink>
-          ))}
-        </nav>
-        <div className="order-last w-full md:order-none md:w-56 md:shrink xl:w-64">
-          <SearchBox />
-        </div>
-        <span className="hidden 2xl:contents">
-          <LiveStrip />
-        </span>
-        {picker}
-      </header>
-      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:py-8">{children}</main>
-    </div>
-  )
-}
-
-/** Atelier: the menu on the left, a drawer below the lg width, with the installed apps to open. */
-function SideShell({ children, picker }: ShellProps) {
+  const [q, setQ] = useState('')
+  const search = <SearchBox q={q} setQ={setQ} />
+  // Atelier's drawer, below the lg width
   const [nav, setNav] = useState(false)
   const wide = useSyncExternalStore(subscribeWide, isWide)
-  const drawer = nav && !wide
+  const drawer = !mosaique && nav && !wide
   const { pathname } = useLocation()
-  // a wider window or another page (the browser's Back button too) closes the drawer
-  const [seen, setSeen] = useState({ wide, pathname })
-  if (seen.wide !== wide || seen.pathname !== pathname) {
-    setSeen({ wide, pathname })
+  // a wider window, another page (the browser's Back button too) or another layout closes the drawer
+  const [seen, setSeen] = useState({ wide, pathname, mosaique })
+  if (seen.wide !== wide || seen.pathname !== pathname || seen.mosaique !== mosaique) {
+    setSeen({ wide, pathname, mosaique })
     setNav(false)
   }
   const openNav = useRef<HTMLButtonElement>(null)
   const closeNav = useRef<HTMLButtonElement>(null)
-  const meta = useMeta()
-  const pages = usePages()
-  const link = ({ isActive }: { isActive: boolean }) =>
-    cn(
-      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-      isActive ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
-    )
 
   // the phone menu behaves like a dialog: focus goes in, Escape closes it, focus comes back
   useEffect(() => {
@@ -282,54 +233,118 @@ function SideShell({ children, picker }: ShellProps) {
   }, [drawer])
 
   return (
-    <div className="flex min-h-screen">
-      <aside
-        id="sidebar"
-        role={drawer ? 'dialog' : undefined}
-        aria-modal={drawer || undefined}
-        aria-label={drawer ? 'Menu' : undefined}
-        // closed off screen, the drawer also leaves the keyboard order and screen readers
-        inert={!nav && !wide}
-        className={cn(
-          'glass frost fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
-          nav ? 'translate-x-0' : '-translate-x-full',
+    <div className={cn('min-h-screen', !mosaique && 'flex')}>
+      {!mosaique && <SideMenu open={nav} wide={wide} drawer={drawer} onClose={() => setNav(false)} closeRef={closeNav} />}
+      {!mosaique && nav && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setNav(false)} />}
+      <div className={cn(!mosaique && 'min-w-0 flex-1')} inert={drawer}>
+        {mosaique ? (
+          <TopBar picker={picker} search={search} />
+        ) : (
+          <header className="glass frost sticky top-0 z-20 flex h-16 items-center gap-4 border-b px-4 sm:px-6">
+            <button ref={openNav} className="lg:hidden" onClick={() => setNav(true)} aria-label="Open menu" aria-expanded={nav} aria-controls="sidebar">
+              <MenuIcon className="size-5" />
+            </button>
+            {search}
+            <div className="ml-auto flex items-center gap-4">
+              <LiveStrip />
+              {picker}
+            </div>
+          </header>
         )}
-      >
-        <div className="flex h-16 items-center gap-2.5 px-5">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          <span className="text-lg font-bold tracking-tight">swizdash</span>
-          <button ref={closeNav} className="ml-auto lg:hidden" onClick={() => setNav(false)} aria-label="Close menu">
-            <X className="size-5 text-muted" />
-          </button>
-        </div>
-        <nav className="flex-1 overflow-y-auto px-3 pb-6">
-          {pages.map((p) => (
-            <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} onClick={() => setNav(false)}>
-              <p.icon className="size-4" /> {p.label}
-              <Count page={p} />
-            </NavLink>
-          ))}
-          <Software onNavigate={() => setNav(false)} />
-        </nav>
-        <p className="border-t border-line px-5 py-3 text-xs text-muted">
-          {meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : ' '}
-        </p>
-      </aside>
-      {nav && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setNav(false)} />}
-
-      <div className="min-w-0 flex-1" inert={drawer}>
-        <header className="glass frost sticky top-0 z-20 flex h-16 items-center gap-4 border-b px-4 sm:px-6">
-          <button ref={openNav} className="lg:hidden" onClick={() => setNav(true)} aria-label="Open menu" aria-expanded={nav} aria-controls="sidebar">
-            <MenuIcon className="size-5" />
-          </button>
-          <SearchBox />
-          <div className="ml-auto flex items-center gap-4">
-            <LiveStrip />
-            {picker}
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <main className={cn('mx-auto w-full px-4 py-6 sm:px-6 lg:py-8', mosaique ? 'max-w-[1600px]' : 'max-w-[1400px]')}>{children}</main>
       </div>
     </div>
+  )
+}
+
+/** Mosaïque's header, with the menu in it. Below the lg width the menu shows icons only, and on a phone the search moves to a second row. */
+function TopBar({ picker, search }: { picker: ReactNode; search: ReactNode }) {
+  const pages = usePages()
+  const meta = useMeta()
+  const link = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+      isActive ? 'bg-surface-2 text-text shadow-[inset_0_1px_0_var(--hi)]' : 'text-muted hover:bg-surface-2/60 hover:text-text',
+    )
+  return (
+    <header className="glass frost sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-6 md:h-16 md:flex-nowrap md:py-0">
+      {/* the sidebar's "Signed in as" line, which Mosaïque has no room for */}
+      <img
+        src="/favicon.svg"
+        alt=""
+        className="size-7 shrink-0"
+        title={meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : undefined}
+      />
+      <span className="hidden text-lg font-bold tracking-tight lg:inline">swizdash</span>
+      <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ml-4">
+        {pages.map((p) => (
+          <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} title={p.label}>
+            <p.icon className="size-4" aria-hidden />
+            <span className="sr-only lg:not-sr-only">{p.label}</span>
+            <Count page={p} />
+          </NavLink>
+        ))}
+      </nav>
+      <div className="order-last w-full md:order-none md:w-56 md:shrink xl:w-64">{search}</div>
+      <span className="hidden 2xl:contents">
+        <LiveStrip />
+      </span>
+      {picker}
+    </header>
+  )
+}
+
+/** Atelier's menu on the left, a drawer below the lg width, with the installed apps to open. */
+function SideMenu({
+  open,
+  wide,
+  drawer,
+  onClose,
+  closeRef,
+}: {
+  open: boolean
+  wide: boolean
+  drawer: boolean
+  onClose: () => void
+  closeRef: RefObject<HTMLButtonElement | null>
+}) {
+  const meta = useMeta()
+  const pages = usePages()
+  const link = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+      isActive ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
+    )
+  return (
+    <aside
+      id="sidebar"
+      role={drawer ? 'dialog' : undefined}
+      aria-modal={drawer || undefined}
+      aria-label={drawer ? 'Menu' : undefined}
+      // closed off screen, the drawer also leaves the keyboard order and screen readers
+      inert={!open && !wide}
+      className={cn(
+        'glass frost fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
+        open ? 'translate-x-0' : '-translate-x-full',
+      )}
+    >
+      <div className="flex h-16 items-center gap-2.5 px-5">
+        <img src="/favicon.svg" alt="" className="size-7" />
+        <span className="text-lg font-bold tracking-tight">swizdash</span>
+        <button ref={closeRef} className="ml-auto lg:hidden" onClick={onClose} aria-label="Close menu">
+          <X className="size-5 text-muted" />
+        </button>
+      </div>
+      <nav className="flex-1 overflow-y-auto px-3 pb-6">
+        {pages.map((p) => (
+          <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} onClick={onClose}>
+            <p.icon className="size-4" /> {p.label}
+            <Count page={p} />
+          </NavLink>
+        ))}
+        <Software onNavigate={onClose} />
+      </nav>
+      <p className="border-t border-line px-5 py-3 text-xs text-muted">{meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : ' '}</p>
+    </aside>
   )
 }

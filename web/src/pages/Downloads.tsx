@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
@@ -9,7 +9,7 @@ import { usePaged, useSorted } from '@/lib/hooks'
 import type { Tone } from '@/lib/status'
 import { clientNames, downloadKey } from '@/lib/downloads'
 import { useLayout } from '@/lib/layout'
-import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, SortHeader, Spinner, wide } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, SortHeader, Spinner, Wide } from '@/components/ui'
 import { BandwidthChart } from './SystemCharts'
 
 const statusLabel: Record<TorrentStatus, string> = {
@@ -42,19 +42,10 @@ const columns = {
 }
 const largestFirst = ['progress', 'size', 'ratio'] as const
 
-/** Atelier: the torrents, with the clients and traffic in a column on their right. Mosaïque: a board, the torrents across it. */
-function Columns({ children }: { children: ReactNode }) {
-  if (useLayout() === 'mosaique') return <Board>{children}</Board>
-  return <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">{children}</div>
-}
-
-function Side({ children }: { children: ReactNode }) {
-  return useLayout() === 'mosaique' ? children : <div className="space-y-4">{children}</div>
-}
-
 /** Torrents of every client and user, read only: the clients' own pages manage them. */
 export function Downloads() {
   const q = useDownloads(true)
+  const mosaique = useLayout() === 'mosaique'
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState('')
@@ -97,6 +88,132 @@ export function Downloads() {
     error: 'tracker or disk problem',
   }
 
+  // Atelier: the clients and traffic in a column on the right. Mosaïque: a board, the torrents across it
+  const torrents = (
+    <Card>
+      <CardHead
+        title="Torrents"
+        hint={q.dataUpdatedAt ? `${rows.length} shown${client ? '' : ', all clients'}, updated ${ago(q.dataUpdatedAt)}` : undefined}
+        right={
+          status || client ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setParams({}, { replace: true })
+                setText('')
+                reset()
+              }}
+            >
+              Show all
+            </Button>
+          ) : null
+        }
+      />
+      <SearchInput value={text} onChange={(v) => (setText(v), reset())} label="Find a torrent" className="mx-5 mb-3" />
+      {q.isPending ? (
+        <Spinner />
+      ) : !q.data ? (
+        <ErrorNote error={q.error} />
+      ) : list.length === 0 ? (
+        <Empty title="No torrent client is running" />
+      ) : rows.length === 0 ? (
+        <Empty title={picked.every((d) => d.total === 0) ? 'No torrent in this client' : 'No torrent matches'} />
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted">
+                  <SortHeader label="Name" column="name" sort={sort} onSort={sortBy} className="py-2 pl-5" />
+                  <SortHeader label="Client" column="client" sort={sort} onSort={sortBy} className="hidden px-3 md:table-cell" />
+                  <SortHeader label="Status" column="status" sort={sort} onSort={sortBy} className="px-3" />
+                  <SortHeader label="Progress" column="progress" sort={sort} onSort={sortBy} className="hidden w-36 px-3 sm:table-cell" />
+                  <SortHeader label="Size" column="size" sort={sort} onSort={sortBy} right className="hidden px-3 sm:table-cell" />
+                  <SortHeader label="Ratio" column="ratio" sort={sort} onSort={sortBy} right className="pr-5" title="Uploaded divided by downloaded" />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((i, n) => (
+                  <tr key={`${i.client}-${i.user}-${i.name}-${n}`} className="border-t border-line">
+                    <td className="max-w-0 py-2 pl-5 sm:max-w-80">
+                      <p className="truncate font-medium" title={i.name}>
+                        {i.name}
+                      </p>
+                    </td>
+                    <td className="hidden px-3 text-xs whitespace-nowrap text-muted md:table-cell">
+                      {clientNames[i.client]}
+                      {severalUsers && ` · ${i.user}`}
+                    </td>
+                    <td className="px-3">
+                      <Badge tone={statusTone[i.status]}>{statusLabel[i.status]}</Badge>
+                    </td>
+                    <td className="hidden px-3 sm:table-cell">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                          <div
+                            className={cn('h-full rounded-full', i.status === 'error' ? 'bg-danger' : i.progress >= 1 ? 'bg-accent' : 'bg-info')}
+                            style={{ width: `${Math.min(100, i.progress * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-11 text-right text-xs text-muted">{pct(i.progress * 100, 0)}</span>
+                      </div>
+                    </td>
+                    <td className="hidden px-3 text-right text-xs whitespace-nowrap sm:table-cell">{bytes(i.size)}</td>
+                    <td className={cn('pr-5 text-right text-xs', i.ratio >= 1 ? 'text-accent' : 'text-muted')}>{i.ratio.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pager {...pager} />
+          {list.some((d) => d.truncated) && <p className="px-5 pb-3 text-xs text-muted">A client lists only its first 1000 torrents.</p>}
+        </>
+      )}
+    </Card>
+  )
+  const clients = (
+    <Card>
+      <CardHead title="Clients" hint="Click one to filter" />
+      <ul className="px-2 pb-2">
+        {list.map((d) => {
+          const k = downloadKey(d)
+          return (
+            <li key={k}>
+              <button
+                type="button"
+                aria-pressed={client === k}
+                onClick={() => filter('client', k)}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-surface-2/60 aria-pressed:bg-accent/12"
+              >
+                <span className={cn('size-2 shrink-0 rounded-full', d.active > 0 ? 'bg-accent' : 'bg-muted/50')} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    {clientNames[d.client]}
+                    {severalUsers && <span className="font-normal text-muted"> · {d.user}</span>}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {d.active} active of {d.total}, {bytes(d.size)}, {pct(d.size ? (100 * d.done) / d.size : 0, 0)} done
+                  </span>
+                  {d.folder && (
+                    <code className="block truncate font-mono text-[11px] text-muted" title={d.folder}>
+                      {d.folder}
+                    </code>
+                  )}
+                </span>
+                <span className="text-right font-mono text-[11px] leading-tight whitespace-nowrap text-muted">
+                  ↓ {rate(d.down)}
+                  <br />↑ {rate(d.up)}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+        {q.data && list.length === 0 && <li className="px-3 py-2 text-sm text-muted">No torrent client is running.</li>}
+      </ul>
+    </Card>
+  )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
@@ -126,132 +243,21 @@ export function Downloads() {
         ))}
       </div>
 
-      <Columns>
-        <Card className={wide}>
-          <CardHead
-            title="Torrents"
-            hint={q.dataUpdatedAt ? `${rows.length} shown${client ? '' : ', all clients'}, updated ${ago(q.dataUpdatedAt)}` : undefined}
-            right={
-              status || client ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setParams({}, { replace: true })
-                    setText('')
-                    reset()
-                  }}
-                >
-                  Show all
-                </Button>
-              ) : null
-            }
-          />
-          <SearchInput value={text} onChange={(v) => (setText(v), reset())} label="Find a torrent" className="mx-5 mb-3" />
-          {q.isPending ? (
-            <Spinner />
-          ) : !q.data ? (
-            <ErrorNote error={q.error} />
-          ) : list.length === 0 ? (
-            <Empty title="No torrent client is running" />
-          ) : rows.length === 0 ? (
-            <Empty title={picked.every((d) => d.total === 0) ? 'No torrent in this client' : 'No torrent matches'} />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-muted">
-                      <SortHeader label="Name" column="name" sort={sort} onSort={sortBy} className="py-2 pl-5" />
-                      <SortHeader label="Client" column="client" sort={sort} onSort={sortBy} className="hidden px-3 md:table-cell" />
-                      <SortHeader label="Status" column="status" sort={sort} onSort={sortBy} className="px-3" />
-                      <SortHeader label="Progress" column="progress" sort={sort} onSort={sortBy} className="hidden w-36 px-3 sm:table-cell" />
-                      <SortHeader label="Size" column="size" sort={sort} onSort={sortBy} right className="hidden px-3 sm:table-cell" />
-                      <SortHeader label="Ratio" column="ratio" sort={sort} onSort={sortBy} right className="pr-5" title="Uploaded divided by downloaded" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((i, n) => (
-                      <tr key={`${i.client}-${i.user}-${i.name}-${n}`} className="border-t border-line">
-                        <td className="max-w-0 py-2 pl-5 sm:max-w-80">
-                          <p className="truncate font-medium" title={i.name}>
-                            {i.name}
-                          </p>
-                        </td>
-                        <td className="hidden px-3 text-xs whitespace-nowrap text-muted md:table-cell">
-                          {clientNames[i.client]}
-                          {severalUsers && ` · ${i.user}`}
-                        </td>
-                        <td className="px-3">
-                          <Badge tone={statusTone[i.status]}>{statusLabel[i.status]}</Badge>
-                        </td>
-                        <td className="hidden px-3 sm:table-cell">
-                          <div className="flex items-center gap-2">
-                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                              <div
-                                className={cn('h-full rounded-full', i.status === 'error' ? 'bg-danger' : i.progress >= 1 ? 'bg-accent' : 'bg-info')}
-                                style={{ width: `${Math.min(100, i.progress * 100)}%` }}
-                              />
-                            </div>
-                            <span className="w-11 text-right text-xs text-muted">{pct(i.progress * 100, 0)}</span>
-                          </div>
-                        </td>
-                        <td className="hidden px-3 text-right text-xs whitespace-nowrap sm:table-cell">{bytes(i.size)}</td>
-                        <td className={cn('pr-5 text-right text-xs', i.ratio >= 1 ? 'text-accent' : 'text-muted')}>{i.ratio.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pager {...pager} />
-              {list.some((d) => d.truncated) && <p className="px-5 pb-3 text-xs text-muted">A client lists only its first 1000 torrents.</p>}
-            </>
-          )}
-        </Card>
-
-        <Side>
-          <Card>
-            <CardHead title="Clients" hint="Click one to filter" />
-            <ul className="px-2 pb-2">
-              {list.map((d) => {
-                const k = downloadKey(d)
-                return (
-                  <li key={k}>
-                    <button
-                      type="button"
-                      aria-pressed={client === k}
-                      onClick={() => filter('client', k)}
-                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-surface-2/60 aria-pressed:bg-accent/12"
-                    >
-                      <span className={cn('size-2 shrink-0 rounded-full', d.active > 0 ? 'bg-accent' : 'bg-muted/50')} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">
-                          {clientNames[d.client]}
-                          {severalUsers && <span className="font-normal text-muted"> · {d.user}</span>}
-                        </span>
-                        <span className="block text-xs text-muted">
-                          {d.active} active of {d.total}, {bytes(d.size)}, {pct(d.size ? (100 * d.done) / d.size : 0, 0)} done
-                        </span>
-                        {d.folder && (
-                          <code className="block truncate font-mono text-[11px] text-muted" title={d.folder}>
-                            {d.folder}
-                          </code>
-                        )}
-                      </span>
-                      <span className="text-right font-mono text-[11px] leading-tight whitespace-nowrap text-muted">
-                        ↓ {rate(d.down)}
-                        <br />↑ {rate(d.up)}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-              {q.data && list.length === 0 && <li className="px-3 py-2 text-sm text-muted">No torrent client is running.</li>}
-            </ul>
-          </Card>
+      {mosaique ? (
+        <Board>
+          <Wide>{torrents}</Wide>
+          {clients}
           <BandwidthChart />
-        </Side>
-      </Columns>
+        </Board>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          {torrents}
+          <div className="space-y-4">
+            {clients}
+            <BandwidthChart />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

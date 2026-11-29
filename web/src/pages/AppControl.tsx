@@ -299,7 +299,8 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
   const stopped = installed.filter((a) => a.status === 'stopped' || a.status === 'failed')
   const [text, setText] = useState('')
   const t = text.trim().toLowerCase()
-  const rows = (filter === 'running' ? running : filter === 'stopped' ? stopped : installed)
+  const listed = filter === 'running' ? running : filter === 'stopped' ? stopped : installed
+  const rows = listed
     .filter((a) => !t || `${a.name} ${a.category}`.toLowerCase().includes(t))
     // a failed app needs a look before one stopped on purpose
     .sort((a, b) => Number(b.status === 'failed') - Number(a.status === 'failed'))
@@ -334,9 +335,10 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
   )
 
   if (mosaique) {
-    // every app shown, no pages: a widget per category, in the catalog's order, then any category it lacks
-    const cats = [...categories, ...new Set(rows.map((a) => a.category).filter((c) => !categories.includes(c)))]
-    const groups = cats.map((cat) => ({ cat, apps: rows.filter((a) => a.category === cat) })).filter((g) => g.apps.length)
+    // every app shown, no pages: a widget per category, in the catalog's order, then any category it lacks. The
+    // widgets come from the list before the search, which only empties them: each keeps its place in the Board
+    const cats = [...categories, ...new Set(listed.map((a) => a.category).filter((c) => !categories.includes(c)))]
+    const groups = cats.filter((cat) => listed.some((a) => a.category === cat)).map((cat) => ({ cat, apps: rows.filter((a) => a.category === cat) }))
     return (
       <div className="space-y-4">
         {search}
@@ -344,23 +346,28 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
           <Card>{state}</Card>
         ) : (
           <Board>
-            {groups.map((g) => (
-              <Card key={g.cat}>
-                <CardHead title={g.cat} hint={`${g.apps.length} app${g.apps.length === 1 ? '' : 's'}`} />
-                <ul className="pb-2">
-                  {g.apps.map((a) => (
-                    <Item
-                      key={a.id}
-                      app={a}
-                      update={updateOf.get(a.id)}
-                      open={open === a.id}
-                      onToggle={() => setOpen(open === a.id ? null : a.id)}
-                      onRemove={busy ? null : () => setRemove(a)}
-                    />
-                  ))}
-                </ul>
-              </Card>
-            ))}
+            {groups.map((g) =>
+              // a category the search empties keeps its slot, empty
+              g.apps.length === 0 ? (
+                <Fragment key={g.cat} />
+              ) : (
+                <Card key={g.cat}>
+                  <CardHead title={g.cat} hint={`${g.apps.length} app${g.apps.length === 1 ? '' : 's'}`} />
+                  <ul className="pb-2">
+                    {g.apps.map((a) => (
+                      <Item
+                        key={a.id}
+                        app={a}
+                        update={updateOf.get(a.id)}
+                        open={open === a.id}
+                        onToggle={() => setOpen(open === a.id ? null : a.id)}
+                        onRemove={busy ? null : () => setRemove(a)}
+                      />
+                    ))}
+                  </ul>
+                </Card>
+              ),
+            )}
           </Board>
         )}
         {dialogs}
