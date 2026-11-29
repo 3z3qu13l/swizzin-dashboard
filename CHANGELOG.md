@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.13
 
 - A second layout, Mosaïque, picked in the theme menu and saved for each browser: the menu moves into the header (icons only on a phone), and each page becomes a board of widgets in one to three columns by width. Home adds the swizzin and swizdash updates and the traffic per day; Apps shows a widget per category, with the same actions and details as the table; Downloads keeps its tiles, filters and sortable columns, the torrents across the board. Atelier, the layout so far, is unchanged and stays the default. In Mosaïque, Home loads the charts library for its traffic widget. Each widget keeps its column, so unfolding an app or searching the apps moves no other widget (a narrower or wider window does deal them again). Switching layouts keeps the theme menu open, the header search and the page as they were (its search, an unfolded app).
 - The theme menu's blur slider is now "Header blur": it only shows when the page scrolls under the header. The left menu sits over the plain backdrop, where blur changes nothing.
