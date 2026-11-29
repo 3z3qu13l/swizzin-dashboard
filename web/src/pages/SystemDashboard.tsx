@@ -6,7 +6,8 @@ import { get, post, serverTime, type Meta } from '@/lib/api'
 import { useBandwidth, useLive, useMeta, useSummary } from '@/lib/queries'
 import { ago, bytes, cn, duration, pct, rate } from '@/lib/format'
 import { useNow } from '@/lib/hooks'
-import { Bar, Button, Card, CardHead, ConfirmActions, Dialog, ErrorNote, Menu, MenuItem, Segmented } from '@/components/ui'
+import { useLayout } from '@/lib/layout'
+import { Bar, Board, Button, Card, CardHead, ConfirmActions, Dialog, ErrorNote, Menu, MenuItem, Segmented, Wide } from '@/components/ui'
 import { BandwidthChart, HistoryCharts } from './SystemCharts'
 import { Disks, Fail2ban, Hardware } from './SystemHealth'
 
@@ -106,39 +107,42 @@ function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
   )
 }
 
-function Details() {
+function Processor() {
   const { live } = useLive()
-  const s = useSummary()
-  const cpu = s.data?.cpu
+  const cpu = useSummary().data?.cpu
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHead icon={<Cpu className="size-4" />} title="Processor" hint={cpu?.model ?? ' '} />
-        <Dl
-          rows={[
-            ['Cores', cpu ? `${cpu.cores} cores, ${cpu.threads} threads` : '—'],
-            ['Frequency', cpu?.freq ? `${(cpu.freq / 1000).toFixed(2)} GHz` : '—'],
-            ['Temperature', cpu?.temp != null ? `${cpu.temp.toFixed(0)}°C` : '—'],
-            ['Usage', pct(live?.cpu)],
-            ['Waiting for disks', pct(live?.iowait)],
-            ['Load 1, 5, 15 min', live ? live.load.map((l) => l.toFixed(2)).join(', ') : '—'],
-          ]}
-        />
-      </Card>
-      <Card>
-        <CardHead icon={<MemoryStick className="size-4" />} title="Memory" hint={live ? `${bytes(live.mem.total)} installed` : ' '} />
-        <Dl
-          rows={[
-            ['Used by apps', live ? bytes(live.mem.used) : '—'],
-            ['Cache', live ? bytes(live.mem.cached) : '—'],
-            ['Available', live ? bytes(live.mem.available) : '—'],
-            ['Swap used', live?.swap.total ? `${bytes(live.swap.used)} of ${bytes(live.swap.total)}` : 'No swap'],
-            ['Network now', live ? `↓ ${rate(live.net.rx)}  ↑ ${rate(live.net.tx)}` : '—'],
-            ['Uptime', live ? duration(live.uptime) : '—'],
-          ]}
-        />
-      </Card>
-    </div>
+    <Card>
+      <CardHead icon={<Cpu className="size-4" />} title="Processor" hint={cpu?.model ?? ' '} />
+      <Dl
+        rows={[
+          ['Cores', cpu ? `${cpu.cores} cores, ${cpu.threads} threads` : '—'],
+          ['Frequency', cpu?.freq ? `${(cpu.freq / 1000).toFixed(2)} GHz` : '—'],
+          ['Temperature', cpu?.temp != null ? `${cpu.temp.toFixed(0)}°C` : '—'],
+          ['Usage', pct(live?.cpu)],
+          ['Waiting for disks', pct(live?.iowait)],
+          ['Load 1, 5, 15 min', live ? live.load.map((l) => l.toFixed(2)).join(', ') : '—'],
+        ]}
+      />
+    </Card>
+  )
+}
+
+function Memory() {
+  const { live } = useLive()
+  return (
+    <Card>
+      <CardHead icon={<MemoryStick className="size-4" />} title="Memory" hint={live ? `${bytes(live.mem.total)} installed` : ' '} />
+      <Dl
+        rows={[
+          ['Used by apps', live ? bytes(live.mem.used) : '—'],
+          ['Cache', live ? bytes(live.mem.cached) : '—'],
+          ['Available', live ? bytes(live.mem.available) : '—'],
+          ['Swap used', live?.swap.total ? `${bytes(live.swap.used)} of ${bytes(live.swap.total)}` : 'No swap'],
+          ['Network now', live ? `↓ ${rate(live.net.rx)}  ↑ ${rate(live.net.tx)}` : '—'],
+          ['Uptime', live ? duration(live.uptime) : '—'],
+        ]}
+      />
+    </Card>
   )
 }
 
@@ -298,6 +302,7 @@ export function SystemDashboard() {
   const fresh = now - updatedAt < 10_000
   const [power, setPower] = useState<'reboot' | 'poweroff' | null>(null)
   const [copied, setCopied] = useState(false)
+  const mosaique = useLayout() === 'mosaique'
 
   const copy = async () => {
     const [summary, apps] = await Promise.all([
@@ -367,10 +372,38 @@ export function SystemDashboard() {
       {tab === 'activity' ? (
         <>
           {s.error ? <ErrorNote error={s.error} /> : <Tiles />}
-          <Details />
-          <HistoryCharts />
-          <BandwidthChart />
+          {mosaique ? (
+            <Board>
+              <Processor />
+              <Memory />
+              <BandwidthChart />
+              <Wide>
+                <HistoryCharts />
+              </Wide>
+            </Board>
+          ) : (
+            <>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Processor />
+                <Memory />
+              </div>
+              <HistoryCharts />
+              <BandwidthChart />
+            </>
+          )}
         </>
+      ) : mosaique ? (
+        <Board>
+          {/* their content has its own grid, too wide for one column */}
+          <Wide>
+            <Hardware />
+          </Wide>
+          <Disks />
+          <Inventory />
+          <Wide>
+            <Fail2ban />
+          </Wide>
+        </Board>
       ) : (
         <>
           <Hardware />

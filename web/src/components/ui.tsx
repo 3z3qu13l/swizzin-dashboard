@@ -2,7 +2,7 @@
 
 import { Dialog as D, DropdownMenu as M } from 'radix-ui'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Copy, Loader2, Search, X } from 'lucide-react'
-import { useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Children, isValidElement, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cn } from '@/lib/format'
 import type { Sort } from '@/lib/hooks'
 import type { Status } from '@/lib/api'
@@ -10,6 +10,53 @@ import type { Tone } from '@/lib/status'
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cn('glass rounded-2xl border', className)}>{children}</section>
+}
+
+// Tailwind's md and xl breakpoints: two Board columns from md, three from xl
+const columnQueries = ['(min-width: 48rem)', '(min-width: 80rem)'].map((q) => window.matchMedia(q))
+const subscribeColumns = (cb: () => void) => {
+  columnQueries.forEach((q) => q.addEventListener('change', cb))
+  return () => columnQueries.forEach((q) => q.removeEventListener('change', cb))
+}
+const columnCount = () => 1 + columnQueries.filter((q) => q.matches).length
+
+/**
+ * Mosaïque: widgets in one, two or three columns by width. The n-th widget goes to column n modulo the count, so
+ * one that grows (an app's details unfolded) moves no other. A child that renders nothing keeps its slot. A widget
+ * changes column, and is mounted again, only when the width changes the count or a widget is added or removed.
+ * The keyboard goes down each column in turn: put the widgets in the order of importance. A Wide child spans them all.
+ */
+export function Board({ children }: { children: ReactNode }) {
+  const n = useSyncExternalStore(subscribeColumns, columnCount)
+  const rows: ReactNode[] = []
+  let run: ReactNode[] = []
+  const flush = () => {
+    if (!run.length) return
+    const items = run
+    rows.push(
+      <div key={`run-${rows.length}`} className={cn('grid items-start gap-4', n === 2 && 'grid-cols-2', n === 3 && 'grid-cols-3')}>
+        {Array.from({ length: n }, (_, col) => (
+          <div key={col} className="min-w-0 space-y-4">
+            {items.filter((_, i) => i % n === col)}
+          </div>
+        ))}
+      </div>,
+    )
+    run = []
+  }
+  for (const c of Children.toArray(children)) {
+    if (isValidElement(c) && c.type === Wide) {
+      flush()
+      rows.push(c)
+    } else run.push(c)
+  }
+  flush()
+  return <div className="space-y-4">{rows}</div>
+}
+
+/** a Board child across every column: a table, or a card whose content has its own grid. A direct child of Board only. */
+export function Wide({ children }: { children: ReactNode }) {
+  return children
 }
 
 export function CardHead({ icon, title, hint, right }: { icon?: ReactNode; title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
@@ -87,14 +134,17 @@ export function Segmented<T extends string>({
   onChange,
   options,
   className,
+  label,
 }: {
   value: T
   onChange: (v: T) => void
   options: { value: T; label: ReactNode }[]
   className?: string
+  /** the group's name for screen readers, when no visible heading names it */
+  label?: string
 }) {
   return (
-    <div role="group" className={cn('inline-flex rounded-lg border border-line bg-surface-2/60 p-0.5', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex rounded-lg border border-line bg-surface-2/60 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}

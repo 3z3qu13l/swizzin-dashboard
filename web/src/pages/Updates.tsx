@@ -3,11 +3,12 @@ import { Package, RefreshCw } from 'lucide-react'
 import { serverTime } from '@/lib/api'
 import { useSoftwareUpdates, useUpdates } from '@/lib/queries'
 import { ago } from '@/lib/format'
-import { Badge, Button, Card, CardHead, Empty, ErrorNote, Spinner } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Spinner, Wide } from '@/components/ui'
+import { useLayout } from '@/lib/layout'
 import { AppUpdates } from './AppUpdates'
 
 /** swizzin and swizdash against their remotes, apart from the apt list: a remote can be slow or out of reach */
-function Software() {
+export function Software() {
   const q = useSoftwareUpdates()
   const checked = q.data?.map((s) => s.checkedAt).filter((t): t is number => t != null)
   return (
@@ -110,6 +111,7 @@ function SystemPackages() {
 /** everything that can be updated on the server: swizzin, swizdash, the apps and the system packages */
 export function UpdatesPage() {
   const qc = useQueryClient()
+  const layout = useLayout()
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
@@ -121,11 +123,23 @@ export function UpdatesPage() {
           <RefreshCw className="size-4" /> Refresh
         </Button>
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Software />
-        <SystemPackages />
-      </div>
-      <AppUpdates />
+      {layout === 'mosaique' ? (
+        <Board>
+          <Software />
+          <SystemPackages />
+          <Wide>
+            <AppUpdates />
+          </Wide>
+        </Board>
+      ) : (
+        <>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Software />
+            <SystemPackages />
+          </div>
+          <AppUpdates />
+        </>
+      )}
     </div>
   )
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A second layout, Mosaïque, picked in the theme menu and saved for each browser: the menu moves into the header (icons only on a phone), and each page becomes a board of widgets in one to three columns by width. Home adds the swizzin and swizdash updates and the traffic per day; Apps shows a widget per category, with the same actions and details as the table; Downloads keeps its tiles, filters and sortable columns, the torrents across the board. Atelier, the layout so far, is unchanged and stays the default. In Mosaïque, Home loads the charts library for its traffic widget. Each widget keeps its column, so unfolding an app or searching the apps moves no other widget (a narrower or wider window does deal them again). Switching layouts keeps the theme menu open, the header search and the page as they were (its search, an unfolded app).
+- The theme menu's blur slider is now "Header blur": it only shows when the page scrolls under the header. The left menu sits over the plain backdrop, where blur changes nothing.
+- With the system setting "reduce motion", transitions are now off instead of near zero: a near-zero duration gave every property a transition, so a size or style read right after a change was the old one.
+
 ## 0.1.12
 
 - Each torrent client's directory listing (nginx fancyindex, with the flat theme) has its own entry: rTorrent files, Deluge files, qBittorrent files and Transmission files, in File Management. An entry shows once its client's web page and nginx are installed (ruTorrent writes the rTorrent listing), opens `/<client>.downloads/` from Apps, the menu's Open list and the Home page, and shows the theme's version. A newer release of [3z3qu13l/nginx-fancyindex-flat-theme](https://github.com/3z3qu13l/nginx-fancyindex-flat-theme) is listed once in Updates, under that name, with `box update`, which installs it once swizzin pins it.
