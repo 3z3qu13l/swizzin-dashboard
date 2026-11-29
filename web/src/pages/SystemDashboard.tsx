@@ -6,7 +6,8 @@ import { get, post, serverTime, type Meta } from '@/lib/api'
 import { useBandwidth, useLive, useMeta, useSummary } from '@/lib/queries'
 import { ago, bytes, cn, duration, pct, rate } from '@/lib/format'
 import { useNow } from '@/lib/hooks'
-import { Bar, Button, Card, CardHead, ConfirmActions, Dialog, ErrorNote, Menu, MenuItem, Segmented } from '@/components/ui'
+import { useLayout } from '@/lib/layout'
+import { Bar, Board, Button, Card, CardHead, ConfirmActions, Dialog, ErrorNote, Menu, MenuItem, Segmented, wide } from '@/components/ui'
 import { BandwidthChart, HistoryCharts } from './SystemCharts'
 import { Disks, Fail2ban, Hardware } from './SystemHealth'
 
@@ -111,7 +112,7 @@ function Details() {
   const s = useSummary()
   const cpu = s.data?.cpu
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <>
       <Card>
         <CardHead icon={<Cpu className="size-4" />} title="Processor" hint={cpu?.model ?? ' '} />
         <Dl
@@ -138,7 +139,7 @@ function Details() {
           ]}
         />
       </Card>
-    </div>
+    </>
   )
 }
 
@@ -298,6 +299,7 @@ export function SystemDashboard() {
   const fresh = now - updatedAt < 10_000
   const [power, setPower] = useState<'reboot' | 'poweroff' | null>(null)
   const [copied, setCopied] = useState(false)
+  const mosaique = useLayout() === 'mosaique'
 
   const copy = async () => {
     const [summary, apps] = await Promise.all([
@@ -367,10 +369,36 @@ export function SystemDashboard() {
       {tab === 'activity' ? (
         <>
           {s.error ? <ErrorNote error={s.error} /> : <Tiles />}
-          <Details />
-          <HistoryCharts />
-          <BandwidthChart />
+          {mosaique ? (
+            <Board>
+              <Details />
+              <BandwidthChart />
+              <div className={wide}>
+                <HistoryCharts />
+              </div>
+            </Board>
+          ) : (
+            <>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Details />
+              </div>
+              <HistoryCharts />
+              <BandwidthChart />
+            </>
+          )}
         </>
+      ) : mosaique ? (
+        <Board>
+          {/* their content has its own grid, too wide for one column */}
+          <div className={wide}>
+            <Hardware />
+          </div>
+          <Disks />
+          <Inventory />
+          <div className={wide}>
+            <Fail2ban />
+          </div>
+        </Board>
       ) : (
         <>
           <Hardware />

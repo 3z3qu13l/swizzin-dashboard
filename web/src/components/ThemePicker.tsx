@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { Popover as P, RadioGroup as R } from 'radix-ui'
 import { Check, Palette } from 'lucide-react'
 import { cn } from '@/lib/format'
+import { setLayout, useLayout } from '@/lib/layout'
+import { save } from '@/lib/storage'
+import { Segmented } from './ui'
 
 // The swatch repeats each theme's background and first two glows (index.css), to pick by look.
 const themes = [
@@ -16,25 +19,18 @@ type Glass = { alpha: number; blur: number }
 
 const root = () => document.documentElement
 
-function save(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
-  } catch {
-    // private window: the choice lasts until the page closes
-  }
-}
-
 /** Glass in use: the saved override, or the theme's own values. */
 function readGlass(): Glass {
   const s = getComputedStyle(root())
   return { alpha: parseFloat(s.getPropertyValue('--glass-alpha')) || 0.5, blur: parseFloat(s.getPropertyValue('--glass-blur')) || 0 }
 }
 
-export function ThemePicker() {
+/** `open` lives in Shell: a layout switch replaces the header, and the menu must stay open, with the focus in it. */
+export function ThemePicker({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [theme, setTheme] = useState(() => root().dataset.theme ?? 'aurore')
   const [custom, setCustom] = useState(() => root().style.getPropertyValue('--glass-alpha') !== '')
   const [glass, setGlass] = useState(readGlass)
+  const layout = useLayout()
 
   const pickTheme = (t: string) => {
     root().dataset.theme = t
@@ -59,7 +55,7 @@ export function ThemePicker() {
   }
 
   return (
-    <P.Root>
+    <P.Root open={open} onOpenChange={onOpenChange}>
       <P.Trigger asChild>
         <button className="grid size-9 place-items-center rounded-lg border border-line text-muted hover:text-text" aria-label="Theme">
           <Palette className="size-4" />
@@ -67,7 +63,20 @@ export function ThemePicker() {
       </P.Trigger>
       <P.Portal>
         <P.Content align="end" sideOffset={6} aria-label="Theme" className="z-50 w-64 rounded-xl border border-line bg-surface p-2 shadow-xl">
-          <R.Root value={theme} onValueChange={pickTheme} aria-label="Theme" className="grid gap-0.5">
+          <div className="grid gap-1.5 border-b border-line px-2 pt-1 pb-3 text-xs text-muted">
+            Layout
+            <Segmented
+              value={layout}
+              onChange={setLayout}
+              label="Layout"
+              className="flex [&>button]:flex-1 [&>button]:justify-center"
+              options={[
+                { value: 'atelier', label: 'Atelier' },
+                { value: 'mosaique', label: 'Mosaïque' },
+              ]}
+            />
+          </div>
+          <R.Root value={theme} onValueChange={pickTheme} aria-label="Theme" className="mt-2 grid gap-0.5">
             {themes.map((t) => (
               <R.Item
                 key={t.id}
@@ -104,9 +113,12 @@ export function ThemePicker() {
             </label>
             <label className="grid gap-1.5">
               <span className="flex justify-between">
-                Header and menu blur <span className="font-mono text-text">{glass.blur}px</span>
+                Header blur <span className="font-mono text-text">{glass.blur}px</span>
               </span>
+              {/* in Atelier, the left menu sits over the plain backdrop, where blur changes nothing */}
+              <span id="blur-hint">Seen when the page scrolls under the header.</span>
               <input
+                aria-describedby="blur-hint"
                 type="range"
                 min={0}
                 max={32}

@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Eye, EyeOff, ExternalLink, Play, RotateCw, Square, Trash2 } from 'lucide-react'
 import { get, post, type AppInfo, type AppRow, type AppUpdate } from '@/lib/api'
 import { appUrl, isRunning, listedApps } from '@/lib/apps'
-import { useAppUpdates, useApps, useRunningJob } from '@/lib/queries'
+import { useAppUpdates, useApps, useMeta, useRunningJob } from '@/lib/queries'
 import { usePaged } from '@/lib/hooks'
 import { cn } from '@/lib/format'
+import { useLayout } from '@/lib/layout'
 import { AppIcon } from '@/components/AppIcon'
-import { Badge, Button, Card, CopyButton, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, CopyButton, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
 import { JobConfirm } from '@/components/JobConfirm'
 import { JobDialog } from '@/components/JobDialog'
 import { statusLabel, statusTone } from '@/lib/status'
@@ -24,11 +25,12 @@ function useServiceAction(id: string) {
 
 const pathLabels: Record<string, string> = { config: 'Configuration', data: 'Data', log: 'Logs', install: 'Program' }
 
-function Details({ app, svc, onRemove }: { app: AppRow; svc: ReturnType<typeof useServiceAction>; onRemove: (() => void) | null }) {
+/** an app's services, files and access; `narrow` stacks them, for a Mosaïque column */
+function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<typeof useServiceAction>; onRemove: (() => void) | null; narrow?: boolean }) {
   const info = useQuery({ queryKey: ['appinfo', app.id], queryFn: () => get<AppInfo>(`/api/apps/${app.id}/info`) })
   const [showKey, setShowKey] = useState(false)
   return (
-    <div className="grid gap-6 bg-surface-2/40 px-5 py-4 md:grid-cols-3">
+    <div className={cn('grid gap-6 bg-surface-2/40 px-5 py-4', !narrow && 'md:grid-cols-3')}>
       <div>
         <h4 className="mb-2 text-xs font-semibold text-muted">Services</h4>
         {app.units.length === 0 ? (
@@ -117,13 +119,103 @@ function Details({ app, svc, onRemove }: { app: AppRow; svc: ReturnType<typeof u
           {!appUrl(app) && !app.port && !info.data?.apikey && <p className="text-muted">No web interface.</p>}
         </dl>
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3 md:col-span-3">
+      <div className={cn('flex flex-wrap items-center gap-3 border-t border-line pt-3', !narrow && 'md:col-span-3')}>
         <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={!app.canRemove || !onRemove} onClick={() => onRemove?.()}>
           <Trash2 className="size-4" /> Remove {app.name}
         </Button>
         {app.note && <p className="flex-1 text-xs text-muted">{app.note}</p>}
       </div>
     </div>
+  )
+}
+
+/** start or stop, restart, and open in a new tab */
+function Actions({ app, svc }: { app: AppRow; svc: ReturnType<typeof useServiceAction> }) {
+  const url = appUrl(app)
+  const running = isRunning(app)
+  return (
+    <div className="flex justify-end gap-1">
+      {app.units.length > 0 && (
+        <>
+          {(app.canStop || !running) && (
+            <Button
+              variant="ghost"
+              size="icon"
+              busy={svc.isPending && svc.variables?.action !== 'restart'}
+              aria-label={running ? `Stop ${app.name}` : `Start ${app.name}`}
+              title={running ? 'Stop' : 'Start'}
+              className={running ? 'hover:text-danger' : 'hover:text-accent'}
+              onClick={() => svc.mutate({ action: running ? 'stop' : 'start' })}
+            >
+              {!(svc.isPending && svc.variables?.action !== 'restart') && (running ? <Square className="size-4" /> : <Play className="size-4" />)}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            busy={svc.isPending && svc.variables?.action === 'restart'}
+            aria-label={`Restart ${app.name}`}
+            title="Restart"
+            onClick={() => svc.mutate({ action: 'restart' })}
+          >
+            {!(svc.isPending && svc.variables?.action === 'restart') && <RotateCw className="size-4" />}
+          </Button>
+        </>
+      )}
+      {url && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          title="Open"
+          aria-label={`Open ${app.name}`}
+          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text"
+        >
+          <ExternalLink className="size-4" />
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Mosaïque: one app in its category's widget, its details unfolded below it */
+function Item({
+  app,
+  update,
+  open,
+  onToggle,
+  onRemove,
+}: {
+  app: AppRow
+  update?: AppUpdate
+  open: boolean
+  onToggle: () => void
+  onRemove: (() => void) | null
+}) {
+  const svc = useServiceAction(app.id)
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <div className="flex items-center gap-2 py-2 pr-3 pl-2">
+        <Button variant="ghost" size="icon" onClick={onToggle} aria-expanded={open} aria-label={`Details of ${app.name}`}>
+          <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
+        </Button>
+        <AppIcon name={app.name} category={app.category} className="size-7 text-[11px]" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{app.name}</p>
+          <p className="truncate font-mono text-xs text-muted">{app.version ?? ' '}</p>
+        </div>
+        {update?.state === 'update' && (
+          <Badge tone="blue">
+            {update.available}
+            <span className="sr-only"> available</span>
+          </Badge>
+        )}
+        {!isRunning(app) && <Badge tone={statusTone[app.status]}>{statusLabel[app.status]}</Badge>}
+        <Actions app={app} svc={svc} />
+      </div>
+      {svc.error && <p className="px-3 pb-2 text-right text-xs text-danger">{svc.error.message}</p>}
+      {open && <Details app={app} svc={svc} onRemove={onRemove} narrow />}
+    </li>
   )
 }
 
@@ -141,9 +233,6 @@ function Row({
   onRemove: (() => void) | null
 }) {
   const svc = useServiceAction(app.id)
-  const url = appUrl(app)
-  const hasUnits = app.units.length > 0
-  const running = isRunning(app)
   return (
     <Fragment>
       <tr className={cn('border-t border-line', open && 'bg-surface-2/40')}>
@@ -182,47 +271,7 @@ function Row({
         </td>
         <td className="hidden px-3 font-mono text-xs text-muted lg:table-cell">{app.port ?? '—'}</td>
         <td className="pr-4">
-          <div className="flex justify-end gap-1">
-            {hasUnits && (
-              <>
-                {(app.canStop || !running) && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    busy={svc.isPending && svc.variables?.action !== 'restart'}
-                    aria-label={running ? `Stop ${app.name}` : `Start ${app.name}`}
-                    title={running ? 'Stop' : 'Start'}
-                    className={running ? 'hover:text-danger' : 'hover:text-accent'}
-                    onClick={() => svc.mutate({ action: running ? 'stop' : 'start' })}
-                  >
-                    {!(svc.isPending && svc.variables?.action !== 'restart') && (running ? <Square className="size-4" /> : <Play className="size-4" />)}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  busy={svc.isPending && svc.variables?.action === 'restart'}
-                  aria-label={`Restart ${app.name}`}
-                  title="Restart"
-                  onClick={() => svc.mutate({ action: 'restart' })}
-                >
-                  {!(svc.isPending && svc.variables?.action === 'restart') && <RotateCw className="size-4" />}
-                </Button>
-              </>
-            )}
-            {url && (
-              <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                title="Open"
-                aria-label={`Open ${app.name}`}
-                className="grid size-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text"
-              >
-                <ExternalLink className="size-4" />
-              </a>
-            )}
-          </div>
+          <Actions app={app} svc={svc} />
           {svc.error && <p className="mt-1 text-right text-xs text-danger">{svc.error.message}</p>}
         </td>
       </tr>
@@ -255,19 +304,74 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
     // a failed app needs a look before one stopped on purpose
     .sort((a, b) => Number(b.status === 'failed') - Number(a.status === 'failed'))
   const { shown, pager, reset } = usePaged(rows)
+  const mosaique = useLayout() === 'mosaique'
+  const categories = useMeta().data?.categories ?? []
+
+  const search = (
+    <SearchInput value={text} onChange={(v) => (setText(v), reset())} label="Find an app" className={cn('max-w-sm', !mosaique && 'mx-5 mt-4 mb-2')} />
+  )
+  // loading, failed, or nothing to list: the same note in both layouts
+  const state = q.isPending ? (
+    <Spinner />
+  ) : q.error ? (
+    <ErrorNote error={q.error} />
+  ) : rows.length === 0 ? (
+    <Empty title={t ? 'No app matches' : filter === 'installed' ? 'No app installed yet' : `No ${filter} app`}>
+      {!t && filter === 'installed' && 'Install one from Available.'}
+    </Empty>
+  ) : null
+  const dialogs = (
+    <>
+      <JobConfirm
+        key={remove ? `remove-${remove.id}` : 'none'}
+        app={remove}
+        kind="remove"
+        onClose={() => setRemove(null)}
+        onStarted={(id, name) => setJob({ id, name })}
+      />
+      <JobDialog id={job?.id ?? null} name={job?.name ?? ''} onClose={() => setJob(null)} />
+    </>
+  )
+
+  if (mosaique) {
+    // every app shown, no pages: a widget per category, in the catalog's order, then any category it lacks
+    const cats = [...categories, ...new Set(rows.map((a) => a.category).filter((c) => !categories.includes(c)))]
+    const groups = cats.map((cat) => ({ cat, apps: rows.filter((a) => a.category === cat) })).filter((g) => g.apps.length)
+    return (
+      <div className="space-y-4">
+        {search}
+        {state ? (
+          <Card>{state}</Card>
+        ) : (
+          <Board>
+            {groups.map((g) => (
+              <Card key={g.cat}>
+                <CardHead title={g.cat} hint={`${g.apps.length} app${g.apps.length === 1 ? '' : 's'}`} />
+                <ul className="pb-2">
+                  {g.apps.map((a) => (
+                    <Item
+                      key={a.id}
+                      app={a}
+                      update={updateOf.get(a.id)}
+                      open={open === a.id}
+                      onToggle={() => setOpen(open === a.id ? null : a.id)}
+                      onRemove={busy ? null : () => setRemove(a)}
+                    />
+                  ))}
+                </ul>
+              </Card>
+            ))}
+          </Board>
+        )}
+        {dialogs}
+      </div>
+    )
+  }
 
   return (
     <Card>
-      <SearchInput value={text} onChange={(v) => (setText(v), reset())} label="Find an app" className="mx-5 mt-4 mb-2 max-w-sm" />
-      {q.isPending ? (
-        <Spinner />
-      ) : q.error ? (
-        <ErrorNote error={q.error} />
-      ) : rows.length === 0 ? (
-        <Empty title={t ? 'No app matches' : filter === 'installed' ? 'No app installed yet' : `No ${filter} app`}>
-          {!t && filter === 'installed' && 'Install one from Available.'}
-        </Empty>
-      ) : (
+      {search}
+      {state ?? (
         <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -298,14 +402,7 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
           <Pager {...pager} />
         </>
       )}
-      <JobConfirm
-        key={remove ? `remove-${remove.id}` : 'none'}
-        app={remove}
-        kind="remove"
-        onClose={() => setRemove(null)}
-        onStarted={(id, name) => setJob({ id, name })}
-      />
-      <JobDialog id={job?.id ?? null} name={job?.name ?? ''} onClose={() => setJob(null)} />
+      {dialogs}
     </Card>
   )
 }

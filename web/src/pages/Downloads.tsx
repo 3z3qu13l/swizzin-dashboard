@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
@@ -8,7 +8,8 @@ import { ago, bytes, cn, pct, rate } from '@/lib/format'
 import { usePaged, useSorted } from '@/lib/hooks'
 import type { Tone } from '@/lib/status'
 import { clientNames, downloadKey } from '@/lib/downloads'
-import { Badge, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, SortHeader, Spinner } from '@/components/ui'
+import { useLayout } from '@/lib/layout'
+import { Badge, Board, Button, Card, CardHead, Empty, ErrorNote, Pager, SearchInput, SortHeader, Spinner, wide } from '@/components/ui'
 import { BandwidthChart } from './SystemCharts'
 
 const statusLabel: Record<TorrentStatus, string> = {
@@ -40,6 +41,16 @@ const columns = {
   ratio: (r: Row) => r.ratio,
 }
 const largestFirst = ['progress', 'size', 'ratio'] as const
+
+/** Atelier: the torrents, with the clients and traffic in a column on their right. Mosaïque: a board, the torrents across it. */
+function Columns({ children }: { children: ReactNode }) {
+  if (useLayout() === 'mosaique') return <Board>{children}</Board>
+  return <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">{children}</div>
+}
+
+function Side({ children }: { children: ReactNode }) {
+  return useLayout() === 'mosaique' ? children : <div className="space-y-4">{children}</div>
+}
 
 /** Torrents of every client and user, read only: the clients' own pages manage them. */
 export function Downloads() {
@@ -115,8 +126,8 @@ export function Downloads() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <Card>
+      <Columns>
+        <Card className={wide}>
           <CardHead
             title="Torrents"
             hint={q.dataUpdatedAt ? `${rows.length} shown${client ? '' : ', all clients'}, updated ${ago(q.dataUpdatedAt)}` : undefined}
@@ -198,7 +209,7 @@ export function Downloads() {
           )}
         </Card>
 
-        <div className="space-y-4">
+        <Side>
           <Card>
             <CardHead title="Clients" hint="Click one to filter" />
             <ul className="px-2 pb-2">
@@ -239,8 +250,8 @@ export function Downloads() {
             </ul>
           </Card>
           <BandwidthChart />
-        </div>
-      </div>
+        </Side>
+      </Columns>
     </div>
   )
 }

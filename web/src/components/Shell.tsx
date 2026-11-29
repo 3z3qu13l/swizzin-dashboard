@@ -21,6 +21,7 @@ import { appUrl } from '@/lib/apps'
 import { cn, pct, rate } from '@/lib/format'
 import { Spark } from './gauges'
 import { useThemeColors } from '@/lib/hooks'
+import { useLayout } from '@/lib/layout'
 import { StatusDot } from './ui'
 import { ThemePicker } from './ThemePicker'
 
@@ -164,24 +165,12 @@ const subscribeWide = (cb: () => void) => {
 }
 const isWide = () => window.matchMedia(wideQuery).matches
 
-export function Shell({ children }: { children: ReactNode }) {
-  const [nav, setNav] = useState(false)
-  const wide = useSyncExternalStore(subscribeWide, isWide)
-  const drawer = nav && !wide
-  const { pathname } = useLocation()
-  // a wider window or another page (the browser's Back button too) closes the drawer
-  const [seen, setSeen] = useState({ wide, pathname })
-  if (seen.wide !== wide || seen.pathname !== pathname) {
-    setSeen({ wide, pathname })
-    setNav(false)
-  }
-  const openNav = useRef<HTMLButtonElement>(null)
-  const closeNav = useRef<HTMLButtonElement>(null)
-  const meta = useMeta()
+/** the menu's pages, with a count of what needs a look */
+function usePages() {
   const attention = useAttention()
   const downloads = useDownloads()
   const active = (downloads.data ?? []).reduce((a, d) => a + d.active, 0)
-  const pages = [
+  return [
     { to: '/', label: 'Home', icon: House, count: 0, tone: '', what: '' },
     { to: '/system', label: 'System', icon: Server, count: 0, tone: '', what: '' },
     {
@@ -195,6 +184,84 @@ export function Shell({ children }: { children: ReactNode }) {
     { to: '/updates', label: 'Updates', icon: CircleArrowUp, count: attention.updates, tone: 'bg-warn/15 text-warn', what: 'pending' },
     { to: '/downloads', label: 'Downloads', icon: Download, count: active, tone: 'bg-surface-2 text-muted', what: 'active' },
   ]
+}
+
+function Count({ page }: { page: ReturnType<typeof usePages>[number] }) {
+  return page.count ? (
+    <span className={cn('ml-auto rounded-md px-1.5 text-xs font-semibold', page.tone)}>
+      {page.count}
+      <span className="sr-only"> {page.what}</span>
+    </span>
+  ) : null
+}
+
+type ShellProps = { children: ReactNode; picker: ReactNode }
+
+/** A layout switch swaps the shells, and the page inside with its local state (search text, unfolded row). */
+export function Shell({ children }: { children: ReactNode }) {
+  const [themeOpen, setThemeOpen] = useState(false)
+  const picker = <ThemePicker open={themeOpen} onOpenChange={setThemeOpen} />
+  return useLayout() === 'mosaique' ? <TopShell picker={picker}>{children}</TopShell> : <SideShell picker={picker}>{children}</SideShell>
+}
+
+/** Mosaïque: the menu in the header, the page below at full width. Below the lg width the menu shows icons only, and on a phone the search moves to a second row. */
+function TopShell({ children, picker }: ShellProps) {
+  const pages = usePages()
+  const meta = useMeta()
+  const link = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+      isActive ? 'bg-surface-2 text-text shadow-[inset_0_1px_0_var(--hi)]' : 'text-muted hover:bg-surface-2/60 hover:text-text',
+    )
+  return (
+    <div className="min-h-screen">
+      <header className="glass frost sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-6 md:h-16 md:flex-nowrap md:py-0">
+        {/* the sidebar's "Signed in as" line, which Mosaïque has no room for */}
+        <img
+          src="/favicon.svg"
+          alt=""
+          className="size-7 shrink-0"
+          title={meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : undefined}
+        />
+        <span className="hidden text-lg font-bold tracking-tight lg:inline">swizdash</span>
+        <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ml-4">
+          {pages.map((p) => (
+            <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} title={p.label}>
+              <p.icon className="size-4" aria-hidden />
+              <span className="sr-only lg:not-sr-only">{p.label}</span>
+              <Count page={p} />
+            </NavLink>
+          ))}
+        </nav>
+        <div className="order-last w-full md:order-none md:w-56 md:shrink xl:w-64">
+          <SearchBox />
+        </div>
+        <span className="hidden 2xl:contents">
+          <LiveStrip />
+        </span>
+        {picker}
+      </header>
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+    </div>
+  )
+}
+
+/** Atelier: the menu on the left, a drawer below the lg width, with the installed apps to open. */
+function SideShell({ children, picker }: ShellProps) {
+  const [nav, setNav] = useState(false)
+  const wide = useSyncExternalStore(subscribeWide, isWide)
+  const drawer = nav && !wide
+  const { pathname } = useLocation()
+  // a wider window or another page (the browser's Back button too) closes the drawer
+  const [seen, setSeen] = useState({ wide, pathname })
+  if (seen.wide !== wide || seen.pathname !== pathname) {
+    setSeen({ wide, pathname })
+    setNav(false)
+  }
+  const openNav = useRef<HTMLButtonElement>(null)
+  const closeNav = useRef<HTMLButtonElement>(null)
+  const meta = useMeta()
+  const pages = usePages()
   const link = ({ isActive }: { isActive: boolean }) =>
     cn(
       'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -239,12 +306,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {pages.map((p) => (
             <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} onClick={() => setNav(false)}>
               <p.icon className="size-4" /> {p.label}
-              {p.count ? (
-                <span className={cn('ml-auto rounded-md px-1.5 text-xs font-semibold', p.tone)}>
-                  {p.count}
-                  <span className="sr-only"> {p.what}</span>
-                </span>
-              ) : null}
+              <Count page={p} />
             </NavLink>
           ))}
           <Software onNavigate={() => setNav(false)} />
@@ -263,7 +325,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <SearchBox />
           <div className="ml-auto flex items-center gap-4">
             <LiveStrip />
-            <ThemePicker />
+            {picker}
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:py-8">{children}</main>

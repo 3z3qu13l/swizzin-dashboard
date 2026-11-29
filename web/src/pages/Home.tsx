@@ -1,11 +1,17 @@
+import { lazy, Suspense } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ExternalLink, LayoutGrid } from 'lucide-react'
 import { useApps, useMeta } from '@/lib/queries'
 import { useAttention } from '@/lib/attention'
 import { appUrl, isRunning } from '@/lib/apps'
+import { useLayout } from '@/lib/layout'
 import { AppIcon } from '@/components/AppIcon'
-import { Card, CardHead, Empty, Spinner } from '@/components/ui'
-import { Overview } from './Overview'
+import { Board, Card, CardHead, Empty, Spinner } from '@/components/ui'
+import { DownloadsSummary, Overview, Resources, Storage } from './Overview'
+import { Software } from './Updates'
+
+// the charts library loads only where a chart shows
+const Traffic = lazy(() => import('./SystemCharts').then((m) => ({ default: m.BandwidthChart })))
 
 function Chip({ to, tone, children }: { to: string; tone: 'danger' | 'info' | 'warn'; children: React.ReactNode }) {
   const tones = { danger: 'border-danger/40 bg-danger/10', info: 'border-info/40 bg-info/10', warn: 'border-warn/40 bg-warn/10' }
@@ -57,6 +63,7 @@ export function Home() {
   const mode = params.get('mode')
   const meta = useMeta()
   const a = useAttention()
+  const layout = useLayout()
   const things = a.failed.length + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0)
   if (mode === 'packages') return <Navigate to="/apps?show=available" replace />
   if (mode === 'updates') return <Navigate to="/apps?show=updates" replace />
@@ -99,8 +106,24 @@ export function Home() {
           )}
         </div>
       )}
-      <Overview />
-      <OpenApps />
+      {layout === 'mosaique' ? (
+        <Board>
+          <Resources />
+          <Storage />
+          <DownloadsSummary />
+          <Software />
+          {/* the chart's height, held while it loads: the widgets keep their column */}
+          <Suspense fallback={<Card className="h-80">{null}</Card>}>
+            <Traffic />
+          </Suspense>
+          <OpenApps />
+        </Board>
+      ) : (
+        <>
+          <Overview />
+          <OpenApps />
+        </>
+      )}
     </div>
   )
 }

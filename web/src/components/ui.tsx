@@ -12,6 +12,14 @@ export function Card({ className, children }: { className?: string; children: Re
   return <section className={cn('glass rounded-2xl border', className)}>{children}</section>
 }
 
+/** Mosaïque: widgets in one, two or three columns by width, filled top to bottom. A child with `wide` spans them all. */
+export function Board({ children }: { children: ReactNode }) {
+  return <div className="gap-4 md:columns-2 xl:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid">{children}</div>
+}
+
+/** for a Board child too wide for one column: a table, or a card whose content has its own grid */
+export const wide = '[column-span:all]'
+
 export function CardHead({ icon, title, hint, right }: { icon?: ReactNode; title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-center gap-3 px-5 pt-4 pb-3">
@@ -87,14 +95,17 @@ export function Segmented<T extends string>({
   onChange,
   options,
   className,
+  label,
 }: {
   value: T
   onChange: (v: T) => void
   options: { value: T; label: ReactNode }[]
   className?: string
+  /** the group's name for screen readers, when no visible heading names it */
+  label?: string
 }) {
   return (
-    <div role="group" className={cn('inline-flex rounded-lg border border-line bg-surface-2/60 p-0.5', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex rounded-lg border border-line bg-surface-2/60 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}

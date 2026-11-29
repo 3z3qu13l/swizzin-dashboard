@@ -7,8 +7,8 @@ A web dashboard for [swizzin](https://swizzin.ltd) seedboxes. It runs next to th
 - **Apps**: every installed app with its status, version, port, services, files and API key, filtered by installed, running, stopped, with an update, or available. Start, stop, restart, open or remove each app, and install the others with `box`, following the log while it runs.
 - **Updates**: whether swizzin, swizdash, the installed apps and the system packages are up to date, with the command to run. The apps are checked against apt, or against their project's latest release on GitHub every 6 hours: GitHub sees which of those apps the server has.
 - **Downloads**: every torrent of rTorrent, qBittorrent, Transmission and Deluge, read only, filtered by status or client.
-- **Header**: search an app to open it, live CPU, memory and network, and the theme button: five glass themes, with the panel opacity and blur to taste.
-- **Open** (sidebar): the installed apps by category, one click away.
+- **Header**: search an app to open it, live CPU, memory and network, and the theme button: the layout, five glass themes, the panel opacity and the header blur, to taste.
+- **Two layouts**: Atelier, the menu on the left with the installed apps by category one click away (Open), or Mosaïque, the menu in the header and each page a board of widgets in up to three columns, Apps with a widget per category.
 
 ## Install
 
@@ -64,7 +64,7 @@ The dashboard can start services and run `box` as root, so every layer limits wh
 | `server/src/helper.ts`, `helper/swizdash-helper` | the sudo bridge, and the root helper whose commands are listed at its end |
 | `server/src/config.ts` | paths, and the `SWIZDASH_*` variables that override them |
 | `web/src/pages`, `components`, `lib` | the pages, shared components, API client and queries (`lib/queries.ts`) |
-| `web/public/theme.js` | applies the saved theme before the first paint |
+| `web/public/theme.js` | applies the saved layout and theme before the first paint |
 
 nginx, systemd, sudo and the pinned release are set up by swizzin: `sources/functions/swizdash` and `scripts/{install,remove,upgrade}/swizdash.sh` in [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin).
 

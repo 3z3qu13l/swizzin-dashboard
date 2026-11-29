@@ -8,7 +8,7 @@ import { Bar, Card, CardHead, Empty, ErrorNote, Segmented, Spinner } from '@/com
 import { Link } from 'react-router'
 import { clientNames, downloadKey } from '@/lib/downloads'
 
-function Storage() {
+export function Storage() {
   const s = useSummary()
   const quota = useQuota()
   const [view, setView] = useState<'system' | 'quota'>('system')
@@ -67,7 +67,7 @@ function Storage() {
   )
 }
 
-function Resources() {
+export function Resources() {
   const { live } = useLive()
   const s = useSummary()
   const c = useThemeColors()
@@ -105,7 +105,7 @@ function Resources() {
   )
 }
 
-function Downloads() {
+export function DownloadsSummary() {
   const q = useDownloads()
   const list = q.data ?? []
   const active = list.reduce((a, d) => a + d.active, 0)
@@ -154,7 +154,7 @@ export function Overview() {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
       <Storage />
       <Resources />
-      <Downloads />
+      <DownloadsSummary />
     </div>
   )
 }

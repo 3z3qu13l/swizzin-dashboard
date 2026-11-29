@@ -1,6 +1,8 @@
-// Applies the saved theme and glass settings before the page paints. A file of its own, not inline:
+// Applies the saved layout, theme and glass settings before the page paints. A file of its own, not inline:
 // the Content-Security-Policy only allows scripts from swizdash itself.
 try {
+  if (localStorage.getItem('swizdash-layout') === 'mosaique') document.documentElement.dataset.layout = 'mosaique'
+
   var theme = localStorage.getItem('swizdash-theme')
   // the themes of 0.1.8 and before
   var renamed = { night: 'aurore', dusk: 'ardoise', day: 'givre' }

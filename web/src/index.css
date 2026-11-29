@@ -225,11 +225,13 @@ body::before {
   background: color-mix(in oklab, var(--accent) 35%, transparent);
 }
 
+/* transition: none, not a near-zero duration: transition-property defaults to all, so a duration alone would
+   give every property a transition, and a style read back right after a change would be the old one */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }
