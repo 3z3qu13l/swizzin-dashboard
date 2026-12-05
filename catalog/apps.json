@@ -797,7 +797,7 @@
       "id": "rapidleech",
       "name": "Rapidleech",
       "category": "File Management",
-      "desc": "Downloads from file hosting sites",
+      "desc": "Downloads from file hosting sites, archived upstream: no longer installed",
       "units": [],
       "web": "/rapidleech/",
       "paths": {
