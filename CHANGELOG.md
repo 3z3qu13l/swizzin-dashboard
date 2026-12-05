@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.15
 
 - Superstation IPTV (Media Servers) in the catalog: an IPTV player in the browser, with a TV guide and recordings. It cannot run under a sub-path, so it opens on the port of its own nginx site (`/etc/nginx/sites-enabled/superstation`). It shows its installed version and checks its latest release on GitHub. Its removal asks whether to delete its profiles, lists and recordings, so it runs over SSH. It needs swizzin with its box scripts.
 
