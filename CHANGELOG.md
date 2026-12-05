@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gotify (Communication) and Uptime Kuma (Monitoring) in the catalog. Gotify opens on `/gotify/`; Uptime Kuma cannot run under a sub-path, so it opens on the port of its own nginx site (`/etc/nginx/sites-enabled/uptimekuma`). Both show their installed version and check their latest release on GitHub. They need swizzin with their box scripts.
+
 ## 0.1.13
 
 - A second layout, Mosaïque, picked in the theme menu and saved for each browser: the menu moves into the header (icons only on a phone), and each page becomes a board of widgets in one to three columns by width. Home adds the swizzin and swizdash updates and the traffic per day; Apps shows a widget per category, with the same actions and details as the table; Downloads keeps its tiles, filters and sortable columns, the torrents across the board. Atelier, the layout so far, is unchanged and stays the default. In Mosaïque, Home loads the charts library for its traffic widget. Each widget keeps its column, so unfolding an app or searching the apps moves no other widget (a narrower or wider window does deal them again). Switching layouts keeps the theme menu open, the header search and the page as they were (its search, an unfolded app).

@@ -277,6 +277,26 @@
       }
     },
     {
+      "id": "gotify",
+      "name": "Gotify",
+      "category": "Communication",
+      "desc": "Push notifications to your phone, sent by your scripts and apps",
+      "units": ["gotify"],
+      "web": "/gotify/",
+      "paths": {
+        "config": "/home/{user}/.config/gotify/gotify-server.env",
+        "data": "/home/{user}/.config/gotify",
+        "install": "/opt/gotify"
+      },
+      "version": {
+        "cmd": "/opt/gotify/gotify version",
+        "re": "Version:\\s*([0-9]+(?:\\.[0-9]+)*)"
+      },
+      "latest": {
+        "github": "gotify/server"
+      }
+    },
+    {
       "id": "jackett",
       "name": "Jackett",
       "category": "Indexers",
@@ -1089,6 +1109,30 @@
         "github": "3z3qu13l/nginx-fancyindex-flat-theme"
       },
       "upgrade": "box update"
+    },
+    {
+      "id": "uptimekuma",
+      "name": "Uptime Kuma",
+      "category": "Monitoring",
+      "desc": "Checks that your sites and services answer, and alerts you when one goes down",
+      "units": ["uptimekuma"],
+      "web": null,
+      "link": {
+        "scheme": "https",
+        "site": "uptimekuma",
+        "path": "/"
+      },
+      "paths": {
+        "data": "/home/{user}/.config/uptimekuma",
+        "install": "/opt/uptimekuma"
+      },
+      "version": {
+        "json": "/opt/uptimekuma/package.json",
+        "key": "version"
+      },
+      "latest": {
+        "github": "louislam/uptime-kuma"
+      }
     },
     {
       "id": "vsftpd",
