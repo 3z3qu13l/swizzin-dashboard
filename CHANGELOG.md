@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.16
 
 - XMRig is no longer installed by swizzin, which drops its cryptocurrency mining: its entry says so, and stays for the servers that still have it to remove it.
 - Rapidleech is no longer installed by swizzin (its project is archived since 2021): its entry says so, and stays for the servers that still have it. Its install folder is the one swizzin uses, `/home/<user>/rapidleech` (it said `/srv/rapidleech`).
