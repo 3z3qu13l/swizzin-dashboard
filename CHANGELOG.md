@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.14
 
 - Gotify (Communication) and Uptime Kuma (Monitoring) in the catalog. Gotify opens on `/gotify/`; Uptime Kuma cannot run under a sub-path, so it opens on the port of its own nginx site (`/etc/nginx/sites-enabled/uptimekuma`). Both show their installed version and check their latest release on GitHub. They need swizzin with their box scripts.
+- Dependencies: lucide-react 1.85.0, vite 8.4.0, oxlint 1.96.0.
 
 ## 0.1.13
 
