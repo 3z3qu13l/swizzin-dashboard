@@ -1215,7 +1215,7 @@
       "id": "xmrig",
       "name": "XMRig",
       "category": "Utilities",
-      "desc": "Monero miner",
+      "desc": "Monero miner: no longer installed, remove it",
       "units": ["xmrig"],
       "web": null,
       "paths": {},
