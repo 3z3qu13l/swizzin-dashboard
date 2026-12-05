@@ -801,7 +801,7 @@
       "units": [],
       "web": "/rapidleech/",
       "paths": {
-        "install": "/srv/rapidleech"
+        "install": "/home/{user}/rapidleech"
       }
     },
     {

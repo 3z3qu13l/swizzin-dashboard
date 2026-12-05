@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Rapidleech is no longer installed by swizzin (its project is archived since 2021): its entry says so, and stays for the servers that still have it.
+- Rapidleech is no longer installed by swizzin (its project is archived since 2021): its entry says so, and stays for the servers that still have it. Its install folder is the one swizzin uses, `/home/<user>/rapidleech` (it said `/srv/rapidleech`).
 
 ## 0.1.15
 
