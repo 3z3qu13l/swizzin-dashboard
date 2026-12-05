@@ -986,6 +986,30 @@
       "removeInteractive": true
     },
     {
+      "id": "superstation",
+      "name": "Superstation IPTV",
+      "category": "Media Servers",
+      "desc": "Plays your IPTV lists in the browser, with a TV guide, recordings and a profile per person",
+      "units": ["superstation"],
+      "web": null,
+      "link": {
+        "scheme": "https",
+        "site": "superstation",
+        "path": "/"
+      },
+      "paths": {
+        "data": "/home/{user}/.config/superstation",
+        "install": "/opt/superstation"
+      },
+      "version": {
+        "json": "/opt/superstation/package.json",
+        "key": "version"
+      },
+      "latest": {
+        "github": "austin-72/superstation-iptv"
+      }
+    },
+    {
       "id": "swizdash",
       "name": "swizdash",
       "category": "Monitoring",

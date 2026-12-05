@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Superstation IPTV (Media Servers) in the catalog: an IPTV player in the browser, with a TV guide and recordings. It cannot run under a sub-path, so it opens on the port of its own nginx site (`/etc/nginx/sites-enabled/superstation`). It shows its installed version and checks its latest release on GitHub. It needs swizzin with its box scripts.
+
 ## 0.1.14
 
 - Gotify (Communication) and Uptime Kuma (Monitoring) in the catalog. Gotify opens on `/gotify/`; Uptime Kuma cannot run under a sub-path, so it opens on the port of its own nginx site (`/etc/nginx/sites-enabled/uptimekuma`). Both show their installed version and check their latest release on GitHub. They need swizzin with their box scripts.
