@@ -175,6 +175,31 @@
       "upgrade": "box update"
     },
     {
+      "id": "dispatcharr",
+      "name": "Dispatcharr",
+      "category": "Media Servers",
+      "desc": "Manages your IPTV lists and TV guides, and serves them to Plex, Jellyfin, Emby and IPTV players (amd64 and arm64)",
+      "units": ["dispatcharr", "dispatcharr-redis"],
+      "web": null,
+      "link": {
+        "scheme": "https",
+        "site": "dispatcharr",
+        "path": "/"
+      },
+      "paths": {
+        "data": "/home/{user}/.config/dispatcharr",
+        "install": "/opt/dispatcharr"
+      },
+      "version": {
+        "cmd": "readlink /opt/dispatcharr/current",
+        "re": "v?([0-9]+(?:\\.[0-9]+)+)"
+      },
+      "latest": {
+        "github": "Dispatcharr/Dispatcharr"
+      },
+      "removeInteractive": true
+    },
+    {
       "id": "duckdns",
       "name": "DuckDNS",
       "category": "Utilities",
@@ -430,6 +455,27 @@
       }
     },
     {
+      "id": "listenarr",
+      "name": "Listenarr",
+      "category": "Media Management",
+      "desc": "Audiobook manager for Usenet and BitTorrent, with Audible metadata (beta, amd64 only)",
+      "units": ["listenarr"],
+      "web": null,
+      "link": {
+        "scheme": "https",
+        "site": "listenarr",
+        "path": "/"
+      },
+      "paths": {
+        "config": "/home/{user}/.config/listenarr/config/config.json",
+        "data": "/home/{user}/.config/listenarr",
+        "install": "/opt/listenarr"
+      },
+      "version": {
+        "file": "/opt/listenarr/.swizzin_version"
+      }
+    },
+    {
       "id": "lounge",
       "name": "The Lounge",
       "category": "Communication",
@@ -556,6 +602,26 @@
       },
       "version": {
         "dpkg": "nginx"
+      },
+      "interactive": true
+    },
+    {
+      "id": "notifiarr",
+      "name": "Notifiarr",
+      "category": "Communication",
+      "desc": "Sends your *arr, Plex and download client notifications to Discord through notifiarr.com",
+      "units": ["notifiarr"],
+      "web": "/notifiarr/",
+      "paths": {
+        "config": "/home/{user}/.config/notifiarr/notifiarr.conf",
+        "data": "/home/{user}/.config/notifiarr",
+        "install": "/opt/notifiarr"
+      },
+      "version": {
+        "file": "/opt/notifiarr/VERSION"
+      },
+      "latest": {
+        "github": "Notifiarr/notifiarr"
       },
       "interactive": true
     },
@@ -823,6 +889,25 @@
       }
     },
     {
+      "id": "requestrr",
+      "name": "Requestrr",
+      "category": "Media Requests",
+      "desc": "Discord bot: your server's members request movies, series and music, sent to Sonarr, Radarr, Lidarr, Overseerr or Ombi",
+      "units": ["requestrr"],
+      "web": "/requestrr/",
+      "paths": {
+        "config": "/home/{user}/.config/requestrr/settings.json",
+        "data": "/home/{user}/.config/requestrr",
+        "install": "/opt/requestrr"
+      },
+      "version": {
+        "file": "/opt/requestrr/VERSION"
+      },
+      "latest": {
+        "github": "thomst08/requestrr"
+      }
+    },
+    {
       "id": "rtorrent",
       "name": "rTorrent",
       "category": "Download Clients",
@@ -984,6 +1069,30 @@
         "api": "v3"
       },
       "removeInteractive": true
+    },
+    {
+      "id": "sportarr",
+      "name": "Sportarr",
+      "category": "Media Management",
+      "desc": "Sports event manager for Usenet and BitTorrent, in the style of Sonarr (amd64 and arm64)",
+      "units": ["sportarr"],
+      "web": "/sportarr/",
+      "paths": {
+        "config": "/home/{user}/.config/sportarr/config.xml",
+        "data": "/home/{user}/.config/sportarr",
+        "install": "/opt/sportarr"
+      },
+      "apikey": {
+        "file": "/home/{user}/.config/sportarr/config.xml",
+        "type": "xml",
+        "key": "ApiKey"
+      },
+      "version": {
+        "file": "/opt/sportarr/VERSION"
+      },
+      "latest": {
+        "github": "Sportarr/Sportarr"
+      }
     },
     {
       "id": "superstation",

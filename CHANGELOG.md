@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- New apps in the catalog: Dispatcharr (Media Servers), Listenarr and Sportarr (Media Management), Notifiarr (Communication) and Requestrr (Media Requests). They need swizzin with their box scripts (3z3qu13l/swizzin#143 to #147): until then they show without an Install button. Dispatcharr and Listenarr open on their own HTTPS port. Notifiarr installs over SSH only (its install asks for the notifiarr.com API key), and Dispatcharr is removed over SSH only (its removal asks whether to delete its data). Listenarr shows no newer version: it only publishes prereleases, and swizzin pins the one it installs.
+
 ## 0.1.16
 
 - XMRig is no longer installed by swizzin, which drops its cryptocurrency mining: its entry says so, and stays for the servers that still have it to remove it.
