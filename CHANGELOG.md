@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.18
 
 - New apps in the catalog: Seerr (Media Requests), Tailscale (Remote Access) and Decluttarr (Media Management). They need swizzin with their box scripts (3z3qu13l/swizzin#165, #166 and #169): on a swizzin without them, they show without an Install button. Seerr opens on its own HTTPS port, and is removed over SSH only (its removal asks whether to delete its data). Tailscale has no web page, and its updates come from its apt repository (shown with the system's apt updates): without an auth key (`TAILSCALE_AUTHKEY`), the install prints the command to run over SSH to join the tailnet. Stopping or removing it from the page cuts the access you have through the tailnet. Decluttarr has no web page either, and is removed over SSH only; it shows its installed version, and is not listed in the updates, since it publishes tags and no GitHub releases. Requestrr's description names Seerr among the apps it sends requests to.
 
