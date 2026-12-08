@@ -135,6 +135,23 @@
       "interactive": true
     },
     {
+      "id": "decluttarr",
+      "name": "Decluttarr",
+      "category": "Media Management",
+      "desc": "Removes the stalled and failed downloads from the Sonarr, Radarr, Lidarr, Readarr and Sportarr queues (starts in test run)",
+      "units": ["decluttarr"],
+      "web": null,
+      "paths": {
+        "config": "/home/{user}/.config/decluttarr/config/config.yaml",
+        "data": "/home/{user}/.config/decluttarr",
+        "install": "/opt/decluttarr"
+      },
+      "version": {
+        "file": "/opt/decluttarr/current/VERSION"
+      },
+      "removeInteractive": true
+    },
+    {
       "id": "deluge",
       "name": "Deluge",
       "category": "Download Clients",
@@ -892,7 +909,7 @@
       "id": "requestrr",
       "name": "Requestrr",
       "category": "Media Requests",
-      "desc": "Discord bot: your server's members request movies, series and music, sent to Sonarr, Radarr, Lidarr, Overseerr or Ombi",
+      "desc": "Discord bot: your server's members request movies, series and music, sent to Sonarr, Radarr, Lidarr, Seerr, Overseerr or Ombi",
       "units": ["requestrr"],
       "web": "/requestrr/",
       "paths": {
@@ -989,6 +1006,32 @@
       "latest": {
         "github": "sabnzbd/sabnzbd"
       }
+    },
+    {
+      "id": "seerr",
+      "name": "Seerr",
+      "category": "Media Requests",
+      "desc": "Lets your Plex, Jellyfin and Emby users discover and request movies and series (amd64 and arm64)",
+      "units": ["seerr"],
+      "web": null,
+      "link": {
+        "scheme": "https",
+        "site": "seerr",
+        "path": "/"
+      },
+      "paths": {
+        "config": "/home/{user}/.config/seerr/settings.json",
+        "data": "/home/{user}/.config/seerr",
+        "install": "/opt/seerr"
+      },
+      "version": {
+        "json": "/opt/seerr/package.json",
+        "key": "version"
+      },
+      "latest": {
+        "github": "seerr-team/seerr"
+      },
+      "removeInteractive": true
     },
     {
       "id": "shellinabox",
@@ -1157,6 +1200,20 @@
       },
       "latest": {
         "apt": "syncthing"
+      }
+    },
+    {
+      "id": "tailscale",
+      "name": "Tailscale",
+      "category": "Remote Access",
+      "desc": "Mesh VPN: your devices reach the server through your tailnet, without opening a port. Stopping it cuts the access you have through it",
+      "units": ["tailscaled"],
+      "web": null,
+      "paths": {
+        "data": "/var/lib/tailscale"
+      },
+      "version": {
+        "dpkg": "tailscale"
       }
     },
     {
