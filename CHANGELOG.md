@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.19
 
 - Maintainerr (Media Management) in the catalog: rules that find unwatched or old media in Plex, Jellyfin and Emby and remove it through Sonarr and Radarr. It opens under `/maintainerr/`, behind the site password, since it has no login of its own. It shows its installed version and checks its latest release on GitHub. Its removal asks whether to delete its data, so it runs over SSH. It needs swizzin with its box scripts (3z3qu13l/swizzin#220).
 - Mylar shows its version again and checks its latest release: swizzin now installs it from the MylarComics/mylar3 fork as a release, with no git checkout to read (3z3qu13l/swizzin#224).
