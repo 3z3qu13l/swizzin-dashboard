@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).
 
