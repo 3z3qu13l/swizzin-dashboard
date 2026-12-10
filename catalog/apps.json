@@ -512,6 +512,26 @@
       }
     },
     {
+      "id": "maintainerr",
+      "name": "Maintainerr",
+      "category": "Media Management",
+      "desc": "Rules that find unwatched or old media in Plex, Jellyfin and Emby, show it as \"leaving soon\", then remove it through Sonarr and Radarr (amd64 and arm64)",
+      "units": ["maintainerr"],
+      "web": "/maintainerr/",
+      "paths": {
+        "data": "/home/{user}/.config/maintainerr",
+        "install": "/opt/maintainerr"
+      },
+      "version": {
+        "json": "/opt/maintainerr/package.json",
+        "key": "version"
+      },
+      "latest": {
+        "github": "maintainerr/Maintainerr"
+      },
+      "removeInteractive": true
+    },
+    {
       "id": "medusa",
       "name": "Medusa",
       "category": "Media Management",
@@ -542,7 +562,10 @@
         "install": "/opt/mylar"
       },
       "version": {
-        "git": "/opt/mylar"
+        "file": "/opt/mylar/.swizzin-version"
+      },
+      "latest": {
+        "github": "MylarComics/mylar3"
       }
     },
     {
