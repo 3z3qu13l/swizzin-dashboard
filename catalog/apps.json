@@ -16,22 +16,6 @@
   ],
   "apps": [
     {
-      "id": "airsonic",
-      "name": "Airsonic",
-      "category": "Media Servers",
-      "desc": "Music server, archived upstream: no longer installed, Navidrome replaces it",
-      "units": ["airsonic"],
-      "web": "/airsonic/",
-      "paths": {
-        "install": "/opt/airsonic",
-        "data": "/var/lib/airsonic"
-      },
-      "version": {
-        "cmd": "ls /opt/airsonic",
-        "re": "airsonic-advanced-([0-9]+(?:\\.[0-9]+)*)"
-      }
-    },
-    {
       "id": "autobrr",
       "name": "autobrr",
       "category": "Indexers",
