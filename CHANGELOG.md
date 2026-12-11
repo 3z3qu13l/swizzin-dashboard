@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The release archive is reproducible: rebuilding a tag gives the checksum swizzin pins (see Release in the README). The Release workflow builds with a read-only token, and only publishes the archive in a second job that runs no npm.
+
 ## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).
