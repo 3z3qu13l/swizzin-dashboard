@@ -69,15 +69,41 @@ as_user() {
     setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- "$@"
 }
 
-# Reads a file, as its owner when it sits in a home: root following a link planted
-# there could read anything. A FIFO or a slow disk cannot hold the helper.
+# Owner of the nearest folder above a file that root does not own, root when there is
+# none. Folders are checked one by one, so a link that replaces one of them counts too.
+folder_owner() {
+    local d=${1%/*} o
+    while [[ -n $d ]]; do
+        o=$(stat -c %U -- "$d" 2> /dev/null) || return 1
+        if [[ $o != root ]]; then
+            echo "$o"
+            return 0
+        fi
+        d=${d%/*}
+    done
+    echo root
+}
+
+# Reads a file as its owner, the user in a home and the owner of its folder elsewhere:
+# root following a link planted there could read anything. A FIFO or a slow disk
+# cannot hold the helper.
 read_file() {
     local u=$1 file=$2
-    if [[ $file == /home/* ]]; then
-        timeout 3 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
-    else
-        timeout 3 head -c 262144 "$file" 2> /dev/null
+    if [[ $file != /home/* ]]; then
+        u=$(folder_owner "$file") || return 0
     fi
+    timeout 3 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
+}
+
+# Whether every TCP listener on a port belongs to a user. Root sends passwords and API
+# keys to 127.0.0.1:<port>: a process another user bound first must get nothing. ss
+# prints no uid for root's sockets, which then count as someone else's.
+listens_as() {
+    local u=$1 port=$2 uid lines
+    uid=$(id -u -- "$u" 2> /dev/null) || return 1
+    lines=$(ss -Hltne "sport = :${port}" 2> /dev/null)
+    [[ -n $lines ]] || return 1
+    [[ $(grep -cP "\buid:${uid}\b" <<< "$lines") -eq $(wc -l <<< "$lines") ]]
 }
 
 # a value from a config file on stdin
@@ -93,7 +119,7 @@ read_key() {
 
 # paths that exist, the API key and, for the *arr apps, the version from their API
 cmd_appinfo() {
-    local app=${1:-} user paths key file type kname arrconf api port base version="" conf
+    local app=${1:-} user paths key file type kname arrconf api port base version="" conf unit
     valid_app "$app"
     user=$(master)
     paths=$(jq -c --arg a "$app" '.apps[] | select(.id == $a) | .paths // {}' "$catalog")
@@ -116,7 +142,8 @@ cmd_appinfo() {
     fi
 
     arrconf=$(app_field "$app" '.version.arr')
-    if [[ -n $arrconf ]]; then
+    unit=$(app_field "$app" '.units[0]')
+    if [[ -n $arrconf ]] && systemctl is-active -q "$unit"; then
         conf=$(read_file "$user" "${arrconf//\{user\}/$user}")
         api=$(app_field "$app" '.version.api')
         port=$(read_key xml Port <<< "$conf")
@@ -125,7 +152,7 @@ cmd_appinfo() {
         # UrlBase is "sonarr" or "/sonarr" depending on who wrote it.
         base=${base#/}
         base=${base%/}
-        if [[ $port =~ ^[0-9]{1,5}$ && $base =~ ^([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$ && -n $key ]]; then
+        if [[ $port =~ ^[0-9]{1,5}$ && $base =~ ^([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$ && -n $key ]] && listens_as "$user" "$port"; then
             base=${base:+/$base}
             # secrets never go in arguments: any local user can read them in ps
             version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | jq -r '.version // empty' 2> /dev/null)
@@ -254,6 +281,8 @@ cmd_quota() {
 # curl config on stdin: the password stays out of the arguments
 curl_auth() {
     local v="$1:$2"
+    # a line break would start another curl option, run as root
+    [[ $v == *[$'\n\r']* ]] && return 1
     v=${v//\\/\\\\}
     v=${v//\"/\\\"}
     printf 'user = "%s"\n' "$v"
@@ -331,7 +360,7 @@ PY
         # WebUI\Port= in [Preferences] up to 5.2, Port= in [WebUI] since 5.3
         port=$(read_file "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" |
             awk -F= '/^\[/ {s = $0} (s == "[Preferences]" && $1 ~ /^WebUI.Port$/) || (s == "[WebUI]" && $1 == "Port") {print $2; exit}')
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             reply=$(printf '%s' "$pass" | curl -sS -m 3 -i -H "Referer: http://127.0.0.1:${port}" --data-urlencode "username=${u}" --data-urlencode "password@-" \
                 "http://127.0.0.1:${port}/api/v2/auth/login" 2> /dev/null)
             # the cookie is SID up to 5.2, QBT_SID_<port> since 5.3
@@ -358,7 +387,7 @@ PY
     fi
     if systemctl is-active -q "transmission@${u}"; then
         port=$(read_file "$u" "/home/${u}/.config/transmission-daemon/settings.json" | jq -r '.["rpc-port"] // .rpc_port // empty' 2> /dev/null)
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             # the first call answers 409 with the session id to send back
             sid=$(curl_auth "$u" "$pass" | curl -sS -m 3 -K - -i "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | grep -m1 -oiP 'X-Transmission-Session-Id:\s*\K[A-Za-z0-9]+')
             if [[ -n $sid ]]; then
@@ -383,7 +412,7 @@ PY
     if systemctl is-active -q "deluge-web@${u}"; then
         # web.conf holds two JSON objects, the port is in the second
         port=$(read_file "$u" "/home/${u}/.config/deluge/web.conf" | jq -r '.port // empty' 2> /dev/null | tail -1)
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             jar=$(mktemp)
             # the password reaches jq through the environment and curl through stdin
             if PASS=$pass jq -nc '{method: "auth.login", params: [env.PASS], id: 1}' |
@@ -419,7 +448,7 @@ cmd_downloads() {
     tmp=$(mktemp -d)
     # shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/users
-    export -f user_downloads read_file curl_auth summarize _get_user_password
+    export -f user_downloads read_file folder_owner listens_as curl_auth summarize _get_user_password
     export qbt_mark
     while read -r u; do
         [[ $u =~ ^[a-z_][a-z0-9_.-]*$ ]] || continue

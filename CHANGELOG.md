@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The helper only sends a password or an API key to a local port when the process listening there belongs to the expected user: the master for Sonarr, Radarr, Lidarr and Prowlarr, the torrent's user for qBittorrent, Transmission and Deluge. Another local user who binds the port first, while the app is stopped or starting, gets nothing. The *arr apps are only asked for their version while their service runs (#29).
+- Bazarr's and Tautulli's configs, outside the homes, are read as the owner of their folder instead of root, so a link planted there cannot show a root-only file (#31).
+- A password with a line break is no longer written into curl's config for Transmission, where it would have added a curl option (#41).
+
 ## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).
