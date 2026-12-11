@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The server writes a line to the journal (`journalctl -u swizdash`) for each action: start, stop or restart of a service, install or removal, reboot or power off, clearing the history, with the app, the unit and how it ended (`result=ok`, or `refused` with the helper's reason). Refused requests get a line too: a missing or wrong token on the socket, a cross-site request, a request the server or the helper turned down, with the reason. Refusals are limited to 5 lines a minute of each kind, then one line counts the others. No line holds a token, password or API key (#32).
+
 ## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).

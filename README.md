@@ -47,6 +47,7 @@ The dashboard can start services and run `box` as root, so every layer limits wh
 8. Files and sockets in a user's home are read as that user, never as root.
 9. `box` checks the SHA-256 of the downloaded archive before installing it: swizzin pins the version and its checksum.
 10. nginx workers keep the token in memory and run as `www-data`, like PHP (ruTorrent). With `kernel.yama.ptrace_scope = 0`, the Debian default, any `www-data` process could read that memory: `box install` and `box upgrade swizdash` set it to 1, and `box remove swizdash` puts 0 back only where swizdash changed it. Ubuntu already uses 1.
+11. Each action (service start, stop or restart, install, removal, reboot, power off, clearing the history) and each refused request (wrong token, cross-site request, refusal by the server or the helper) is written to the journal, `journalctl -u swizdash`, with what, on which app and how it ended. Refusals are limited to 5 lines a minute of each kind. Tokens, passwords and API keys are never written.
 
 ### The catalog
 
@@ -62,6 +63,7 @@ The dashboard can start services and run `box` as root, so every layer limits wh
 | `server/src/extra.ts` | traffic, updates (apt, swizzin, GitHub), RAID, platform (DMI, virtualization, CPU vulnerabilities), CPU health, install and removal jobs |
 | `server/src/parse.ts` | pure parsers, covered by `server/test` |
 | `server/src/helper.ts`, `helper/swizdash-helper` | the sudo bridge, and the root helper whose commands are listed at its end |
+| `server/src/journal.ts` | the journal lines for actions and refused requests, and their rate limit |
 | `server/src/config.ts` | paths, and the `SWIZDASH_*` variables that override them |
 | `web/src/pages`, `components`, `lib` | the pages, shared components, API client and queries (`lib/queries.ts`) |
 | `web/public/theme.js` | applies the saved layout and theme before the first paint |

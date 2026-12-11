@@ -12,6 +12,7 @@ import { allowedUnit, appInfo, catalog, catalogApp, forgetVersion, listApps } fr
 import { appUpdates, bandwidth, cpuHealth, listJobs, platform, raid, readJob, softwareUpdates, updates } from './extra.ts'
 import { helper, helperJson, HelperError } from './helper.ts'
 import { clearHistory, history, historyStats, startHistory } from './history.ts'
+import { action, refused, type Fields } from './journal.ts'
 import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, sensors, startSampler } from './system.ts'
 import { cached } from './util.ts'
 
@@ -84,6 +85,26 @@ function sameOrigin(req: IncomingMessage): boolean {
   return req.headers['content-type']?.startsWith('application/json') === true
 }
 
+/** The path without its query string, for the journal. */
+const pathOf = (req: IncomingMessage) => (req.url ?? '').split('?')[0]
+
+// errors already journaled by audited(), so the request handler does not log them again as refusals
+const journaled = new WeakSet<Error>()
+
+/** Runs a privileged action and journals what it did and how it ended. */
+async function audited<T>(name: string, fields: Fields, fn: () => Promise<T>): Promise<T> {
+  try {
+    const r = await fn()
+    action(name, { ...fields, result: 'ok' })
+    return r
+  } catch (e) {
+    if (e instanceof HelperError) action(name, { ...fields, result: 'refused', reason: e.message })
+    else action(name, { ...fields, result: 'failed' })
+    if (e instanceof Error) journaled.add(e)
+    throw e
+  }
+}
+
 const smart = cached(10 * 60_000, () => helperJson<unknown>(['smart'], 60_000))
 interface Fail2banRaw {
   available: boolean
@@ -124,7 +145,7 @@ route('GET', '/api/history', async (_r, _p, url) => {
 })
 route('GET', '/api/history/stats', async () => historyStats())
 route('POST', '/api/history/clear', async () => {
-  clearHistory()
+  await audited('history.clear', {}, async () => clearHistory())
   return { ok: true }
 })
 route('GET', '/api/bandwidth', bandwidth)
@@ -148,7 +169,8 @@ route('POST', '/api/system/power', async (req) => {
   const b = await body(req)
   if (b.action !== 'reboot' && b.action !== 'poweroff') throw new HttpError(400, 'Unknown action')
   if (b.confirm !== b.action) throw new HttpError(400, 'Not confirmed')
-  await helper(['power', b.action])
+  const power = b.action
+  await audited(`power.${power}`, {}, () => helper(['power', power]))
   return { ok: true }
 })
 
@@ -170,7 +192,7 @@ route('POST', '/api/apps/:id/service', async (req, [id]) => {
   const units = b.unit ? [String(b.unit)] : row.units.map((u) => u.unit)
   if (!units.length) throw new HttpError(409, 'This app has no service')
   for (const u of units) if (!allowedUnit(app, u)) throw new HttpError(400, 'Unit not allowed')
-  for (const u of units) await helper(['service', action, u], 120_000)
+  for (const u of units) await audited(`service.${action}`, { app: id, unit: u }, () => helper(['service', action, u], 120_000))
   forgetVersion(id)
   return { ok: true }
 })
@@ -187,7 +209,7 @@ route('POST', '/api/jobs', async (req) => {
   const app = String(b.app ?? '')
   if (kind !== 'install' && kind !== 'remove') throw new HttpError(400, 'Unknown job')
   if (!catalogApp(app)) throw new HttpError(404, 'Unknown app')
-  const id = (await helper(['job', kind, app])).trim()
+  const id = await audited(`job.${kind}`, { app }, async () => (await helper(['job', kind, app])).trim())
   forgetVersion(app, { reinstalled: true })
   return { id }
 })
@@ -241,14 +263,21 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   )
   try {
-    if (!tokenOk(req)) throw new HttpError(403, 'Forbidden')
+    if (!tokenOk(req)) {
+      // never the token itself: only whether one came
+      refused('token', { method: req.method, path: pathOf(req), token: req.headers['x-swizdash-token'] ? 'wrong' : 'missing' })
+      throw new HttpError(403, 'Forbidden')
+    }
     const url = new URL(req.url ?? '/', 'http://local')
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed')
       await serveStatic(res, url.pathname)
       return
     }
-    if (req.method === 'POST' && !sameOrigin(req)) throw new HttpError(403, 'Cross-site request refused')
+    if (req.method === 'POST' && !sameOrigin(req)) {
+      refused('cross-site', { method: req.method, path: url.pathname, site: req.headers['sec-fetch-site'] })
+      throw new HttpError(403, 'Cross-site request refused')
+    }
     for (const r of routes) {
       if (r.method !== req.method) continue
       const m = r.re.exec(url.pathname)
@@ -262,9 +291,14 @@ const server = createServer(async (req, res) => {
       res.destroy()
       return
     }
-    if (e instanceof HttpError) send(res, e.status, { error: e.message })
-    else if (e instanceof HelperError) send(res, 409, { error: e.message })
-    else {
+    if (e instanceof HttpError) {
+      // a request that would have changed something, refused before it ran (403s are journaled where they are thrown)
+      if (req.method === 'POST' && e.status !== 403) refused('request', { method: req.method, path: pathOf(req), status: e.status, reason: e.message })
+      send(res, e.status, { error: e.message })
+    } else if (e instanceof HelperError) {
+      if (!journaled.has(e)) refused('helper', { method: req.method, path: pathOf(req), reason: e.message })
+      send(res, 409, { error: e.message })
+    } else {
       console.error(e)
       send(res, 500, { error: 'Internal error' })
     }
