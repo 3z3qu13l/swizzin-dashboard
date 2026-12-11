@@ -8,6 +8,7 @@
 - An install or removal from the page is stopped after 2 hours: a box that hangs no longer blocks every later job. The job window says so, and shows "Stopped after 2 hours" when it happens (#34).
 - Only box runs started by root block an install or removal: a local user can no longer block them with a process named like a box script (#35).
 - The S.M.A.R.T., fail2ban and quota cards stop waiting on a disk or a command that does not answer: the helper puts a timeout on `smartctl`, `fail2ban-client` and `quota`, and the dashboard stops reading a command's output soon after it ends (#33).
+- The release archive is reproducible: rebuilding a tag gives the checksum swizzin pins (see Release in the README). The Release workflow builds with a read-only token, and only publishes the archive in a second job that runs no npm.
 
 ## 0.1.20
 
