@@ -304,6 +304,11 @@ cmd_backup() {
 
 # the backups the page made, newest first
 cmd_backups() {
+    # none yet: the folder only exists after the first removal from the page
+    if [[ ! -d $backups_dir ]]; then
+        echo '[]'
+        return 0
+    fi
     find "$backups_dir" -maxdepth 1 -type f -name '*.tar.gz' -printf '%T@ %s %f\n' 2> /dev/null | sort -rn |
         jq -Rsc 'split("\n") | map(select(. != "") | split(" ") | {at: (.[0] | tonumber | floor), size: (.[1] | tonumber), name: .[2]})'
 }

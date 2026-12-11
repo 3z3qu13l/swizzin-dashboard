@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The list of settings backups no longer fails before the first removal from the page, when `/var/backups/swizdash` does not exist yet: the removal window showed no count of earlier backups, and the helper exited with an error.
+
 ## 0.1.23
 
 - Home and the System menu say when the server waits for a reboot (`/run/reboot-required`, or a newer kernel in `/boot` than the one running), with the packages that asked for it (#66).
