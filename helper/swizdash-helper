@@ -16,6 +16,18 @@ die() {
 
 master() { cut -d: -f1 < /root/.master.info; }
 
+# The account an app runs as: the owner swizzin stored for it (swizdb <app>/owner, set for the
+# *arr apps and Mylar), the master otherwise. Only a swizzin user counts.
+app_owner() {
+    local o
+    o=$(head -c 64 "/var/lib/swizzin/db/${1}/owner" 2> /dev/null)
+    if [[ -n $o ]] && is_user "$o"; then
+        echo "$o"
+    else
+        master
+    fi
+}
+
 # swizzin users, one per line
 users() {
     # shellcheck source=/dev/null
@@ -121,7 +133,7 @@ read_key() {
 cmd_appinfo() {
     local app=${1:-} user paths key file type kname arrconf api port base version="" conf unit
     valid_app "$app"
-    user=$(master)
+    user=$(app_owner "$app")
     paths=$(jq -c --arg a "$app" '.apps[] | select(.id == $a) | .paths // {}' "$catalog")
     paths=$(jq -c --arg u "$user" 'with_entries(.value |= gsub("\\{user\\}"; $u))' <<< "$paths")
     paths=$(jq -c 'to_entries' <<< "$paths" | jq -c '.[]' | while read -r entry; do
@@ -158,7 +170,7 @@ cmd_appinfo() {
             version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | jq -r '.version // empty' 2> /dev/null)
         fi
     fi
-    # probes of programs in the master's home run as the master, not as root
+    # probes of programs in the owner's home run as the owner, not as root
     local probe output=""
     probe=$(app_field "$app" '.version.cmd')
     if [[ $probe == *'{user}'* ]]; then
@@ -240,14 +252,26 @@ cmd_smart() {
         echo '{"available": false, "disks": []}'
         return 0
     }
-    local d out
-    {
-        for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
-            # a disk that does not answer stops holding the card: run() stops reading once smartctl is gone
+    # shellcheck disable=SC2016 # $d is a jq variable
+    local d tmp i disks=() unknown='{device: $d, model: null, passed: null, temperature: null, power_on_hours: null, reallocated: null, type: null}'
+    tmp=$(mktemp -d) || die "no temporary folder"
+    # every disk at once, 25 s in all: a disk that does not answer (even one smartctl cannot be
+    # killed on) is listed with no data, shown as unknown, and the others still show
+    mapfile -t disks < <(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}')
+    for d in "${disks[@]}"; do
+        # a smartctl still stuck on this disk from an earlier refresh: no second one
+        pgrep -xf "smartctl -j -H -A -i $d" > /dev/null && continue
+        (
             out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
-            [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" 2> /dev/null
-        done
-    } | jq -sc '{available: true, disks: .}'
+            [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" > "${tmp}/${d//\//_}.part" 2> /dev/null &&
+                mv "${tmp}/${d//\//_}.part" "${tmp}/${d//\//_}.json"
+        ) > /dev/null 2>&1 &
+    done
+    for ((i = 0; i < 50 && $(jobs -rp | wc -l) > 0; i++)); do sleep 0.5; done
+    for d in "${disks[@]}"; do
+        cat "${tmp}/${d//\//_}.json" 2> /dev/null || jq -nc --arg d "$d" "$unknown"
+    done | jq -sc '{available: true, disks: .}'
+    rm -rf "$tmp"
 }
 
 cmd_fail2ban() {
