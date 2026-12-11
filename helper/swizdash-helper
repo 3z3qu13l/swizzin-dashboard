@@ -66,18 +66,44 @@ cmd_service() {
 as_user() {
     local u=$1
     shift
-    setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- "$@"
+    setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- "$@"
 }
 
-# Reads a file, as its owner when it sits in a home: root following a link planted
-# there could read anything. A FIFO or a slow disk cannot hold the helper.
+# Owner of the nearest folder above a file that root does not own, root when there is
+# none. Folders are checked one by one, so a link that replaces one of them counts too.
+folder_owner() {
+    local d=${1%/*} o
+    while [[ -n $d ]]; do
+        o=$(stat -c %U -- "$d" 2> /dev/null) || return 1
+        if [[ $o != root ]]; then
+            echo "$o"
+            return 0
+        fi
+        d=${d%/*}
+    done
+    echo root
+}
+
+# Reads a file as its owner, the user in a home and the owner of its folder elsewhere:
+# root following a link planted there could read anything. A FIFO or a slow disk
+# cannot hold the helper.
 read_file() {
     local u=$1 file=$2
-    if [[ $file == /home/* ]]; then
-        timeout 3 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
-    else
-        timeout 3 head -c 262144 "$file" 2> /dev/null
+    if [[ $file != /home/* ]]; then
+        u=$(folder_owner "$file") || return 0
     fi
+    timeout 3 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
+}
+
+# Whether every TCP listener on a port belongs to a user. Root sends passwords and API
+# keys to 127.0.0.1:<port>: a process another user bound first must get nothing. ss
+# prints no uid for root's sockets, which then count as someone else's.
+listens_as() {
+    local u=$1 port=$2 uid lines
+    uid=$(id -u -- "$u" 2> /dev/null) || return 1
+    lines=$(ss -Hltne "sport = :${port}" 2> /dev/null)
+    [[ -n $lines ]] || return 1
+    [[ $(grep -cP "\buid:${uid}\b" <<< "$lines") -eq $(wc -l <<< "$lines") ]]
 }
 
 # a value from a config file on stdin
@@ -93,7 +119,7 @@ read_key() {
 
 # paths that exist, the API key and, for the *arr apps, the version from their API
 cmd_appinfo() {
-    local app=${1:-} user paths key file type kname arrconf api port base version="" conf
+    local app=${1:-} user paths key file type kname arrconf api port base version="" conf unit
     valid_app "$app"
     user=$(master)
     paths=$(jq -c --arg a "$app" '.apps[] | select(.id == $a) | .paths // {}' "$catalog")
@@ -116,7 +142,8 @@ cmd_appinfo() {
     fi
 
     arrconf=$(app_field "$app" '.version.arr')
-    if [[ -n $arrconf ]]; then
+    unit=$(app_field "$app" '.units[0]')
+    if [[ -n $arrconf ]] && systemctl is-active -q "$unit"; then
         conf=$(read_file "$user" "${arrconf//\{user\}/$user}")
         api=$(app_field "$app" '.version.api')
         port=$(read_key xml Port <<< "$conf")
@@ -125,7 +152,7 @@ cmd_appinfo() {
         # UrlBase is "sonarr" or "/sonarr" depending on who wrote it.
         base=${base#/}
         base=${base%/}
-        if [[ $port =~ ^[0-9]{1,5}$ && $base =~ ^([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$ && -n $key ]]; then
+        if [[ $port =~ ^[0-9]{1,5}$ && $base =~ ^([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$ && -n $key ]] && listens_as "$user" "$port"; then
             base=${base:+/$base}
             # secrets never go in arguments: any local user can read them in ps
             version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | jq -r '.version // empty' 2> /dev/null)
@@ -135,7 +162,17 @@ cmd_appinfo() {
     local probe output=""
     probe=$(app_field "$app" '.version.cmd')
     if [[ $probe == *'{user}'* ]]; then
-        output=$(timeout 10 setpriv --reuid="$user" --regid="$user" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
+        output=$(timeout 10 setpriv --reuid="$user" --regid="$(id -g -- "$user")" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
+    fi
+    # a checkout belongs to another user: git runs as its owner, so the owner's .git/config
+    # only steers the owner's own git (no safe.directory=* for another user)
+    local checkout owner gid
+    checkout=$(app_field "$app" '.version.git')
+    if [[ -z $version && -n $checkout && -d $checkout ]]; then
+        owner=$(stat -c %U -- "$checkout")
+        if gid=$(id -g -- "$owner" 2> /dev/null); then
+            version=$(timeout 10 setpriv --reuid="$owner" --regid="$gid" --init-groups --reset-env -- git -C "$checkout" describe --tags --always 2> /dev/null | head -n 1 | head -c 200)
+        fi
     fi
     # the key goes through the environment, readable by root only, not the arguments
     KEY=$key jq -nc --argjson paths "$paths" --arg version "$version" --arg output "$output" \
@@ -162,7 +199,8 @@ cmd_job() {
     if systemctl list-units --plain --no-legend --state=activating,active 'swizdash-job-*' | grep -q .; then
         die "another install or removal is running"
     fi
-    if pgrep -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
+    # root's only: any local user can start a process with this in its command line
+    if pgrep -u root -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
         die "box is already running on the server"
     fi
     mkdir -p "$jobs_dir"
@@ -171,14 +209,17 @@ cmd_job() {
     # no terminal: an unexpected question gets its default answer instead of hanging.
     # The single quotes are on purpose: the job's own bash expands $0, $1 and $?.
     # The lock file at the end says whether the app is there, box often exits 0 on errors.
+    # A job that hangs would block every later one: box is stopped after 2 hours (exit 124, also when timeout had to kill it: a 137 before that is another kill, such as the OOM killer),
+    # and RuntimeMaxSec stops the whole unit if even that does not end it.
     # shellcheck disable=SC2016
     systemd-run --quiet --collect --unit="swizdash-job-${id}" \
+        --property=RuntimeMaxSec=2h5min \
         --property=StandardInput=null \
         --property="StandardOutput=file:${jobs_dir}/${id}.log" \
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c '/usr/local/bin/swizzin/box "$0" "$1"; rc=$?; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
+        /bin/bash -c 'timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done
@@ -202,7 +243,8 @@ cmd_smart() {
     local d out
     {
         for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
-            out=$(smartctl -j -H -A -i "$d" 2> /dev/null) || true
+            # a disk that does not answer stops holding the card: run() stops reading once smartctl is gone
+            out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
             [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" 2> /dev/null
         done
     } | jq -sc '{available: true, disks: .}'
@@ -215,11 +257,11 @@ cmd_fail2ban() {
     fi
     local jails j f tmp
     tmp=$(mktemp -d)
-    jails=$(fail2ban-client status 2> /dev/null | grep -oP 'Jail list:\s*\K.*' | tr -d ' ' | tr ',' ' ')
+    jails=$(timeout 10 fail2ban-client status 2> /dev/null | grep -oP 'Jail list:\s*\K.*' | tr -d ' ' | tr ',' ' ')
     {
         for j in $jails; do
             [[ $j =~ ^[A-Za-z0-9_.-]+$ ]] || continue
-            fail2ban-client status "$j" 2> /dev/null | jq -Rsc --arg j "$j" '{jail: $j, banned: ((capture("Banned IP list:\\s*(?<l>[^\\n]*)").l // "") | split(" ") | map(select(. != ""))), total: ((capture("Total banned:\\s*(?<n>[0-9]+)").n // "0") | tonumber), failed: ((capture("Currently failed:\\s*(?<n>[0-9]+)").n // "0") | tonumber)}'
+            timeout 10 fail2ban-client status "$j" 2> /dev/null | jq -Rsc --arg j "$j" '{jail: $j, banned: ((capture("Banned IP list:\\s*(?<l>[^\\n]*)").l // "") | split(" ") | map(select(. != ""))), total: ((capture("Total banned:\\s*(?<n>[0-9]+)").n // "0") | tonumber), failed: ((capture("Currently failed:\\s*(?<n>[0-9]+)").n // "0") | tonumber)}'
         done
     } | jq -sc '.' > "${tmp}/jails"
     # ban events of the last 30 days from the logs, newest log first, at most 5000
@@ -242,7 +284,7 @@ cmd_quota() {
     fi
     # blocks are 1 KiB
     local usage
-    usage=$(quota -wu "$user" 2> /dev/null | awk 'NR > 2 && NF >= 4 {gsub(/\*/, "", $2); print $2, $3; exit}')
+    usage=$(timeout 10 quota -wu "$user" 2> /dev/null | awk 'NR > 2 && NF >= 4 {gsub(/\*/, "", $2); print $2, $3; exit}')
     # no quota set for the master
     if [[ ! $usage =~ ^[0-9]+\ [0-9]+$ ]]; then
         echo '{"available": false}'
@@ -254,6 +296,8 @@ cmd_quota() {
 # curl config on stdin: the password stays out of the arguments
 curl_auth() {
     local v="$1:$2"
+    # a line break would start another curl option, run as root
+    [[ $v == *[$'\n\r']* ]] && return 1
     v=${v//\\/\\\\}
     v=${v//\"/\\\"}
     printf 'user = "%s"\n' "$v"
@@ -291,7 +335,7 @@ user_downloads() {
     local u=$1 pass port sid folder jar reply
     pass=$(_get_user_password "$u")
     if [[ -S /var/run/${u}/.rtorrent.sock ]]; then
-        timeout 6 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' |
+        timeout 6 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' |
 import json, socket, sys, xmlrpc.client
 
 def call(method, *params):
@@ -331,7 +375,7 @@ PY
         # WebUI\Port= in [Preferences] up to 5.2, Port= in [WebUI] since 5.3
         port=$(read_file "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" |
             awk -F= '/^\[/ {s = $0} (s == "[Preferences]" && $1 ~ /^WebUI.Port$/) || (s == "[WebUI]" && $1 == "Port") {print $2; exit}')
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             reply=$(printf '%s' "$pass" | curl -sS -m 3 -i -H "Referer: http://127.0.0.1:${port}" --data-urlencode "username=${u}" --data-urlencode "password@-" \
                 "http://127.0.0.1:${port}/api/v2/auth/login" 2> /dev/null)
             # the cookie is SID up to 5.2, QBT_SID_<port> since 5.3
@@ -358,7 +402,7 @@ PY
     fi
     if systemctl is-active -q "transmission@${u}"; then
         port=$(read_file "$u" "/home/${u}/.config/transmission-daemon/settings.json" | jq -r '.["rpc-port"] // .rpc_port // empty' 2> /dev/null)
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             # the first call answers 409 with the session id to send back
             sid=$(curl_auth "$u" "$pass" | curl -sS -m 3 -K - -i "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | grep -m1 -oiP 'X-Transmission-Session-Id:\s*\K[A-Za-z0-9]+')
             if [[ -n $sid ]]; then
@@ -383,7 +427,7 @@ PY
     if systemctl is-active -q "deluge-web@${u}"; then
         # web.conf holds two JSON objects, the port is in the second
         port=$(read_file "$u" "/home/${u}/.config/deluge/web.conf" | jq -r '.port // empty' 2> /dev/null | tail -1)
-        if [[ $port =~ ^[0-9]+$ ]]; then
+        if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             jar=$(mktemp)
             # the password reaches jq through the environment and curl through stdin
             if PASS=$pass jq -nc '{method: "auth.login", params: [env.PASS], id: 1}' |
@@ -419,7 +463,7 @@ cmd_downloads() {
     tmp=$(mktemp -d)
     # shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/users
-    export -f user_downloads read_file curl_auth summarize _get_user_password
+    export -f user_downloads read_file folder_owner listens_as curl_auth summarize _get_user_password
     export qbt_mark
     while read -r u; do
         [[ $u =~ ^[a-z_][a-z0-9_.-]*$ ]] || continue

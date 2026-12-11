@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- The helper only sends a password or an API key to a local port when the process listening there belongs to the expected user: the master for Sonarr, Radarr, Lidarr and Prowlarr, the torrent's user for qBittorrent, Transmission and Deluge. Another local user who binds the port first, while the app is stopped or starting, gets nothing. The *arr apps are only asked for their version while their service runs (#29).
+- Bazarr's and Tautulli's configs, outside the homes, are read as the owner of their folder instead of root, so a link planted there cannot show a root-only file (#31).
+- A password with a line break is no longer written into curl's config for Transmission, where it would have added a curl option (#41).
+- An install or removal from the page is stopped after 2 hours: a box that hangs no longer blocks every later job. The job window says so, and shows "Stopped after 2 hours" when it happens (#34).
+- Only box runs started by root block an install or removal: a local user can no longer block them with a process named like a box script (#35).
+- The S.M.A.R.T., fail2ban and quota cards stop waiting on a disk or a command that does not answer: the helper puts a timeout on `smartctl`, `fail2ban-client` and `quota`, and the dashboard stops reading a command's output soon after it ends (#33).
+- The release archive is reproducible: rebuilding a tag gives the checksum swizzin pins, and the Release steps now ask for that rebuild before pinning (see Release in the README). The Release workflow builds with a read-only token, and only publishes the archive in a second job that runs no npm.
+- The server writes a line to the journal (`journalctl -u swizdash`) for each action: start, stop or restart of a service, install or removal, reboot or power off, clearing the history, with the app and the unit: `result=ok`, or `refused` with the reason when it was turned down or failed. For an install or removal, `ok` means the job started. Refused requests get a line too: a missing or wrong token on the socket, a cross-site request, a request the server or the helper turned down, with the reason. Refusals are limited to 5 lines a minute of each kind, then one line counts the others. No line holds a token, password or API key (#32).
+- The installed version of a git checkout (Medusa, SickGear, Tautulli, ruTorrent, the old swizzin panel) is read by the helper, running git as the checkout's owner: the server no longer turns off git's ownership check with `safe.directory=*` (#36).
+- An inherited name such as `constructor` as history range gets a 400, not a 500 with a stack trace in the journal (#37).
+- The server no longer sends `X-Frame-Options: DENY`, which conflicted with the `SAMEORIGIN` of swizzin's nginx; `frame-ancestors 'none'` in the CSP still forbids framing. HSTS is not sent: it would cover every port of the host and break the apps served over plain HTTP on their own port, such as Plex (#38 stays open for it).
+
 ## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).

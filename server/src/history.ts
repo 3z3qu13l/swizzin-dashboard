@@ -82,8 +82,9 @@ const ranges: Record<string, { span: number; bucket: number }> = {
 }
 
 export function history(range: string): { range: string; bucket: number; points: Record<string, number>[] } | null {
+  // an inherited key (constructor, __proto__) is not a range
+  if (!Object.hasOwn(ranges, range)) return null
   const r = ranges[range]
-  if (!r) return null
   const d = open()
   // raw up to 24 hours: the rollup only holds whole 5-minute slices, the last minutes would be missing
   const table = r.span <= RAW_KEEP ? 'raw' : 'rollup'

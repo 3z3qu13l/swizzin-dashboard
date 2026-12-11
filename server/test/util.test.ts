@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cached, keyed } from '../src/util.ts'
+import { cached, keyed, run } from '../src/util.ts'
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 
@@ -66,4 +66,19 @@ test('keyed caches per key, and forget drops one key', async () => {
   get.forget('a')
   assert.equal(await get('a'), 'a3')
   assert.equal(await get('b'), 'b2')
+})
+
+test('run answers soon after the child exits, even when a grandchild keeps its stdout open', async () => {
+  const start = Date.now()
+  const r = await run('/bin/sh', ['-c', 'sleep 5 & echo hi'])
+  assert.ok(Date.now() - start < 4_500)
+  assert.equal(r.ok, true)
+  assert.equal(r.stdout, 'hi\n')
+})
+
+test('run answers after its deadline when the child ignores the timeout', async () => {
+  const start = Date.now()
+  const r = await run('/bin/sh', ['-c', 'trap "" TERM; sleep 5'], 100)
+  assert.ok(Date.now() - start < 4_000)
+  assert.equal(r.ok, false)
 })

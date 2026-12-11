@@ -8,13 +8,42 @@ export interface RunResult {
   stderr: string
 }
 
-/** Runs a program without a shell. Never throws. */
+/** Runs a program without a shell. Never throws, and always answers soon after timeoutMs. */
 export function run(file: string, args: string[], timeoutMs = 10_000, env: Record<string, string> = {}): Promise<RunResult> {
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', ...env } }, (err, stdout, stderr) => {
-      const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0
-      resolve({ ok: !err, code, stdout: String(stdout), stderr: String(stderr) })
+    let grace: NodeJS.Timeout | undefined
+    let done = false
+    const finish = (r: RunResult) => {
+      clearTimeout(grace)
+      clearTimeout(deadline)
+      if (done) return
+      done = true
+      resolve(r)
+    }
+    const child = execFile(
+      file,
+      args,
+      { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', ...env } },
+      (err, stdout, stderr) => {
+        const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0
+        finish({ ok: !err, code, stdout: String(stdout), stderr: String(stderr) })
+      },
+    )
+    const stopReading = () => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+    }
+    // execFile answers once stdout and stderr are closed: a grandchild that holds them (smartctl
+    // stuck on a disk) would keep it waiting. Stop reading shortly after the child exits.
+    child.once('exit', () => {
+      grace = setTimeout(stopReading, 3_000)
     })
+    // last resort, when the child itself ignores the timeout's SIGTERM
+    const deadline = setTimeout(() => {
+      child.kill('SIGKILL')
+      stopReading()
+      finish({ ok: false, code: 1, stdout: '', stderr: `${file} did not end in time` })
+    }, timeoutMs + 2_000)
   })
 }
 
