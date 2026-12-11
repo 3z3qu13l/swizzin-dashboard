@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.23
 
 - Home and the System menu say when the server waits for a reboot (`/run/reboot-required`, or a newer kernel in `/boot` than the one running), with the packages that asked for it (#66).
 - Home and the System menu warn when a disk is almost full: from 90% used, and in red from 95% (#67).
