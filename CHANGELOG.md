@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.21
 
 - The helper only sends a password or an API key to a local port when the process listening there belongs to the expected user: the master for Sonarr, Radarr, Lidarr and Prowlarr, the torrent's user for qBittorrent, Transmission and Deluge. Another local user who binds the port first, while the app is stopped or starting, gets nothing. The *arr apps are only asked for their version while their service runs (#29).
 - Bazarr's and Tautulli's configs, outside the homes, are read as the owner of their folder instead of root, so a link planted there cannot show a root-only file (#31).
@@ -13,6 +13,7 @@
 - The installed version of a git checkout (Medusa, SickGear, Tautulli, ruTorrent, the old swizzin panel) is read by the helper, running git as the checkout's owner: the server no longer turns off git's ownership check with `safe.directory=*` (#36).
 - An inherited name such as `constructor` as history range gets a 400, not a 500 with a stack trace in the journal (#37).
 - The server no longer sends `X-Frame-Options: DENY`, which conflicted with the `SAMEORIGIN` of swizzin's nginx; `frame-ancestors 'none'` in the CSP still forbids framing. HSTS is not sent: it would cover every port of the host and break the apps served over plain HTTP on their own port, such as Plex (#38 stays open for it).
+- Dependencies: radix-ui 1.8.4, lucide-react 1.89.0, @tanstack/react-query 5.108.7, vite 8.4.2, @vitejs/plugin-react 6.3.1, oxlint 1.97.0, prettier 3.10.2, the Manrope and JetBrains Mono fonts, actions/setup-node 7.2.0. Dependabot may open up to 10 pull requests per ecosystem.
 
 ## 0.1.20
 
