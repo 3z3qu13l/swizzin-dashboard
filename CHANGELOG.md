@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.22
 
 - Sonarr, Radarr, Lidarr and Prowlarr installed for a user other than the master show their version, files and API key: the helper reads the owner swizzin stored for the app (`swizdb <app>/owner`), the master when there is none or when it is not a swizzin user, and checks that their port belongs to that user. Mylar installed for another user shows its data folder too (#62).
 - The S.M.A.R.T. card asks every disk at once, 25 s in all: a few disks that do not answer no longer empty the card, and each one shows as unknown, the others with their data. A disk whose smartctl is still stuck from an earlier refresh is not asked again (#63).
