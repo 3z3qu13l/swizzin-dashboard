@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Decluttarr's description no longer names Readarr, which swizzin no longer installs.
+
 ## 0.1.24
 
 - The list of settings backups no longer fails before the first removal from the page, when `/var/backups/swizdash` does not exist yet: the removal window showed no count of earlier backups, and the helper exited with an error.

@@ -122,7 +122,7 @@
       "id": "decluttarr",
       "name": "Decluttarr",
       "category": "Media Management",
-      "desc": "Removes the stalled and failed downloads from the Sonarr, Radarr, Lidarr, Readarr and Sportarr queues (starts in test run)",
+      "desc": "Removes the stalled and failed downloads from the Sonarr, Radarr, Lidarr and Sportarr queues (starts in test run)",
       "units": ["decluttarr"],
       "web": null,
       "paths": {
