@@ -1,14 +1,14 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Eye, EyeOff, ExternalLink, Play, RotateCw, Square, Trash2 } from 'lucide-react'
-import { get, post, type AppInfo, type AppRow, type AppUpdate } from '@/lib/api'
+import { ChevronRight, Eye, EyeOff, ExternalLink, Play, RotateCw, ScrollText, Square, Trash2 } from 'lucide-react'
+import { get, post, type AppInfo, type AppRow, type AppUpdate, type Journal } from '@/lib/api'
 import { appUrl, isRunning, listedApps } from '@/lib/apps'
 import { useAppUpdates, useApps, useMeta, useRunningJob } from '@/lib/queries'
 import { usePaged } from '@/lib/hooks'
 import { cn } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
 import { AppIcon } from '@/components/AppIcon'
-import { Badge, Board, Button, Card, CardHead, CopyButton, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, CopyButton, Dialog, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
 import { JobConfirm } from '@/components/JobConfirm'
 import { JobDialog } from '@/components/JobDialog'
 import { statusLabel, statusTone } from '@/lib/status'
@@ -23,14 +23,61 @@ function useServiceAction(id: string) {
   })
 }
 
+/** The last lines of a unit's journal, to see why it stopped without SSH. */
+function JournalDialog({ app, unit, onClose }: { app: AppRow; unit: string | null; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ['journal', app.id, unit],
+    queryFn: () => get<Journal>(`/api/apps/${app.id}/journal?unit=${encodeURIComponent(unit ?? '')}`),
+    enabled: !!unit,
+  })
+  const j = q.data
+  return (
+    <Dialog
+      open={!!unit}
+      onOpenChange={(o) => !o && onClose()}
+      wide
+      title={`${unit ?? ''} logs`}
+      description="The last 100 lines of its systemd journal. They may show API keys or links with tokens: do not paste them in public."
+    >
+      {q.error ? (
+        <ErrorNote error={q.error} />
+      ) : !j ? (
+        <Spinner />
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">
+            {j.active === 'active' ? 'Running' : (j.active ?? 'Unknown')}
+            {j.sub && j.sub !== j.active ? ` (${j.sub})` : ''}
+            {j.since ? ` since ${j.since}` : ''}
+            {j.restarts ? `, restarted ${j.restarts} time${j.restarts === 1 ? '' : 's'} by systemd` : ''}
+          </p>
+          {j.timedOut && <p className="text-sm text-warn">The journal took too long to read: these lines may be incomplete.</p>}
+          {j.lines.length ? (
+            <pre className="max-h-[60vh] overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+              {j.lines.join('\n')}
+            </pre>
+          ) : (
+            <p className="text-sm text-muted">The journal has no line for this service.</p>
+          )}
+          <Button onClick={() => void q.refetch()} disabled={q.isFetching}>
+            <RotateCw className="size-4" /> Refresh
+          </Button>
+        </div>
+      )}
+    </Dialog>
+  )
+}
+
 const pathLabels: Record<string, string> = { config: 'Configuration', data: 'Data', log: 'Logs', install: 'Program' }
 
 /** an app's services, files and access; `narrow` stacks them, for a Mosaïque column */
 function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<typeof useServiceAction>; onRemove: (() => void) | null; narrow?: boolean }) {
   const info = useQuery({ queryKey: ['appinfo', app.id], queryFn: () => get<AppInfo>(`/api/apps/${app.id}/info`) })
   const [showKey, setShowKey] = useState(false)
+  const [logs, setLogs] = useState<string | null>(null)
   return (
     <div className={cn('grid gap-6 bg-surface-2/40 px-5 py-4', !narrow && 'md:grid-cols-3')}>
+      <JournalDialog app={app} unit={logs} onClose={() => setLogs(null)} />
       <div>
         <h4 className="mb-2 text-xs font-semibold text-muted">Services</h4>
         {app.units.length === 0 ? (
@@ -44,6 +91,9 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
                   <span className={cn('size-1.5 rounded-full', running ? 'bg-accent' : u.active === 'failed' ? 'bg-danger' : 'bg-muted/50')} />
                   <code className="flex-1 truncate font-mono text-xs">{u.unit}</code>
                   <span className="text-xs text-muted">{u.active === 'active' ? 'running' : u.active}</span>
+                  <Button size="icon" variant="ghost" aria-label={`Logs of ${u.unit}`} title={`Logs of ${u.unit}`} onClick={() => setLogs(u.unit)}>
+                    <ScrollText className="size-3.5" />
+                  </Button>
                   <Button
                     size="icon"
                     variant="ghost"

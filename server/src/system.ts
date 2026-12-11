@@ -2,6 +2,7 @@
 
 import { statfs, readdir } from 'node:fs/promises'
 import os from 'node:os'
+import { kernelFlavour, newestKernel } from './parse.ts'
 import { readText, run, cached, swizzinGit } from './util.ts'
 
 interface CpuTimes {
@@ -255,4 +256,25 @@ export const osInfo = cached(3600_000, async () => {
     sqlite: process.versions.sqlite ?? null,
     swizzin: swizzin.ok ? swizzin.stdout.trim() : null,
   }
+})
+
+export interface Reboot {
+  required: boolean
+  /** the packages that asked for it (/run/reboot-required.pkgs) */
+  packages: string[]
+  /** a newer kernel installed in /boot than the one running, when that is the reason */
+  kernel: string | null
+}
+
+/** Whether the server waits for a reboot: the flag apt's hooks write, or a newer kernel in /boot. */
+export const rebootNeeded = cached(60_000, async (): Promise<Reboot> => {
+  const flag = await readText('/run/reboot-required')
+  const pkgs = ((await readText('/run/reboot-required.pkgs')) ?? '').split('\n').map((l) => l.trim())
+  const running = os.release()
+  // a container runs its host's kernel, whatever its image installed in /boot
+  const container = (await readText('/run/systemd/container')) !== null
+  // only kernels of the running flavour: a cloud or Pi variant left in /boot is not the one booted
+  const newest = container ? null : newestKernel(await readdir('/boot').catch(() => []), kernelFlavour(running))
+  const kernel = newest && newest.localeCompare(running, 'en', { numeric: true }) > 0 ? newest : null
+  return { required: flag !== null || kernel !== null, packages: [...new Set(pkgs.filter(Boolean))], kernel }
 })

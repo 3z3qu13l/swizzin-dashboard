@@ -13,7 +13,7 @@ import { appUpdates, bandwidth, cpuHealth, listJobs, platform, raid, readJob, so
 import { helper, helperJson, HelperError } from './helper.ts'
 import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
-import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, sensors, startSampler } from './system.ts'
+import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, rebootNeeded, sensors, startSampler } from './system.ts'
 import { topProcesses } from './processes.ts'
 import { cached } from './util.ts'
 
@@ -121,8 +121,8 @@ const quota = cached(60_000, () => helperJson<unknown>(['quota']))
 const downloads = cached(60_000, () => helperJson<unknown[]>(['downloads'], 30_000))
 
 async function summary() {
-  const [cpu, ds, temp, freq, sys] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo()])
-  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master }
+  const [cpu, ds, temp, freq, sys, reboot] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded()])
+  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot }
 }
 
 type Handler = (req: IncomingMessage, params: string[], url: URL) => Promise<unknown>
@@ -182,6 +182,14 @@ route('GET', '/api/apps/:id/info', async (_r, [id]) => {
   const { paths, apikey } = await appInfo(id)
   return { paths, apikey }
 })
+// the last lines of one of the app's units, read by the helper (the journal is root's)
+route('GET', '/api/apps/:id/journal', async (_r, [id], url) => {
+  const app = catalogApp(id)
+  if (!app) throw new HttpError(404, 'Unknown app')
+  const unit = url.searchParams.get('unit') ?? ''
+  if (!allowedUnit(app, unit)) throw new HttpError(400, 'Unit not allowed')
+  return helperJson(['journal', unit], 20_000)
+})
 route('POST', '/api/apps/:id/service', async (req, [id]) => {
   const app = catalogApp(id)
   if (!app) throw new HttpError(404, 'Unknown app')
@@ -200,6 +208,8 @@ route('POST', '/api/apps/:id/service', async (req, [id]) => {
 })
 
 route('GET', '/api/jobs', async () => listJobs())
+// the settings saved before each removal from the page, root's only: the helper lists them
+route('GET', '/api/backups', async () => helperJson(['backups']))
 route('GET', '/api/jobs/:id', async (_r, [id]) => {
   const j = await readJob(id, true)
   if (!j) throw new HttpError(404, 'Unknown job')

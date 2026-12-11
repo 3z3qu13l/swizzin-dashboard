@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useApps, useDownloads, useLive, useMeta } from '@/lib/queries'
-import { useAttention } from '@/lib/attention'
+import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl } from '@/lib/apps'
 import { cn, pct, rate } from '@/lib/format'
 import { Spark } from './gauges'
@@ -172,7 +172,14 @@ function usePages() {
   const active = (downloads.data ?? []).reduce((a, d) => a + d.active, 0)
   return [
     { to: '/', label: 'Home', icon: House, count: 0, tone: '', what: '' },
-    { to: '/system', label: 'System', icon: Server, count: 0, tone: '', what: '' },
+    {
+      to: '/system',
+      label: 'System',
+      icon: Server,
+      count: attention.system,
+      tone: attention.fullDisks.some((d) => d.percent >= DISK_CRITICAL) ? 'bg-danger/15 text-danger' : 'bg-warn/15 text-warn',
+      what: 'to look at',
+    },
     {
       to: attention.failed.length ? '/apps?show=stopped' : '/apps',
       label: 'Apps',

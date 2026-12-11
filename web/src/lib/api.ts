@@ -70,6 +70,10 @@ export interface AppRow {
   canStop: boolean
   hasScripts: { install: boolean; remove: boolean }
   note: string | null
+  /** installed entries that need this app: they stop working without it */
+  usedBy: string[]
+  /** the catalog knows its settings files: a removal from the page saves them first */
+  backup: boolean
 }
 
 export interface AppInfo {
@@ -114,6 +118,7 @@ export interface Summary {
     swizzin: string | null
   }
   master: string
+  reboot: { required: boolean; packages: string[]; kernel: string | null }
 }
 
 export interface Meta {
@@ -273,6 +278,26 @@ export interface Processes {
   memory: { pid: number; name: string; user: string; cpu: number; rss: number }[]
   /** /proc is mounted with hidepid: only swizdash's own processes are seen */
   hidden: boolean
+}
+
+/** the end of a unit's journal: control characters already removed by the helper */
+export interface Journal {
+  unit: string
+  active: string | null
+  sub: string | null
+  since: string | null
+  /** times systemd restarted it by itself */
+  restarts: number
+  /** journalctl did not answer in 10 s: the lines may be incomplete */
+  timedOut: boolean
+  lines: string[]
+}
+
+/** a settings backup made before a removal from the page; at: epoch seconds */
+export interface Backup {
+  name: string
+  size: number
+  at: number
 }
 
 export interface Job {

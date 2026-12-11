@@ -6,6 +6,8 @@ import {
   jobResult,
   parseAptList,
   parseAptPolicy,
+  kernelFlavour,
+  newestKernel,
   parseMdstat,
   parsePasswd,
   parseProcStat,
@@ -145,4 +147,20 @@ test('parsePasswd maps uids to names', () => {
   assert.equal(m.get(0), 'root')
   assert.equal(m.get(1001), 'alice')
   assert.equal(m.size, 2)
+})
+
+test('newestKernel picks the highest version of the running flavour', () => {
+  const boot = ['config-6.12.9+deb13-amd64', 'vmlinuz-6.12.9+deb13-amd64', 'vmlinuz-6.12.118+deb13-amd64', 'vmlinuz-6.12.200+deb13-cloud-amd64']
+  assert.equal(newestKernel(boot, 'amd64'), '6.12.118+deb13-amd64')
+  assert.equal(newestKernel(['vmlinuz-6.8.0-1015-aws', 'vmlinuz-6.8.0-49-generic'], kernelFlavour('6.8.0-49-generic')), '6.8.0-49-generic')
+  assert.equal(newestKernel(['grub', 'efi'], 'amd64'), null)
+})
+
+test('kernelFlavour drops the version and ABI number', () => {
+  assert.equal(kernelFlavour('6.12.118+deb13-amd64'), 'amd64')
+  assert.equal(kernelFlavour('6.12.118+deb13-cloud-amd64'), 'cloud-amd64')
+  assert.equal(kernelFlavour('7.0.0-44-generic'), 'generic')
+  assert.equal(kernelFlavour('6.8.0-1015-aws'), 'aws')
+  assert.equal(kernelFlavour('6.12.25+rpt-rpi-v8'), 'rpi-v8')
+  assert.equal(kernelFlavour('6.1.0-28-amd64'), 'amd64')
 })

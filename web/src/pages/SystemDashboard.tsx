@@ -348,6 +348,7 @@ function PowerDialog({ action, onClose }: { action: 'reboot' | 'poweroff' | null
 }
 
 export function SystemDashboard() {
+  const reboot = useSummary().data?.reboot
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'health' ? 'health' : 'activity'
   const qc = useQueryClient()
@@ -394,6 +395,13 @@ export function SystemDashboard() {
             />
           </h1>
           <p className="mt-1 text-sm text-muted">How the server is doing right now, and over the last 30 days.</p>
+          {reboot?.required && (
+            <p className="mt-2 text-sm text-warn">
+              A reboot is pending
+              {reboot.packages.length ? `: ${reboot.packages.join(', ')} asked for it` : reboot.kernel ? `: kernel ${reboot.kernel} is installed` : ''}. Use
+              Power when the apps can stop for a minute.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => void qc.invalidateQueries()}>
