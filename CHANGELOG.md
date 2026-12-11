@@ -5,6 +5,9 @@
 - The helper only sends a password or an API key to a local port when the process listening there belongs to the expected user: the master for Sonarr, Radarr, Lidarr and Prowlarr, the torrent's user for qBittorrent, Transmission and Deluge. Another local user who binds the port first, while the app is stopped or starting, gets nothing. The *arr apps are only asked for their version while their service runs (#29).
 - Bazarr's and Tautulli's configs, outside the homes, are read as the owner of their folder instead of root, so a link planted there cannot show a root-only file (#31).
 - A password with a line break is no longer written into curl's config for Transmission, where it would have added a curl option (#41).
+- An install or removal from the page is stopped after 2 hours: a box that hangs no longer blocks every later job. The job window says so, and shows "Stopped after 2 hours" when it happens (#34).
+- Only box runs started by root block an install or removal: a local user can no longer block them with a process named like a box script (#35).
+- The S.M.A.R.T., fail2ban and quota cards stop waiting on a disk or a command that does not answer: the helper puts a timeout on `smartctl`, `fail2ban-client` and `quota`, and the dashboard stops reading a command's output soon after it ends (#33).
 
 ## 0.1.20
 

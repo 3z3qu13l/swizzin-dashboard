@@ -189,7 +189,8 @@ cmd_job() {
     if systemctl list-units --plain --no-legend --state=activating,active 'swizdash-job-*' | grep -q .; then
         die "another install or removal is running"
     fi
-    if pgrep -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
+    # root's only: any local user can start a process with this in its command line
+    if pgrep -u root -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
         die "box is already running on the server"
     fi
     mkdir -p "$jobs_dir"
@@ -198,14 +199,17 @@ cmd_job() {
     # no terminal: an unexpected question gets its default answer instead of hanging.
     # The single quotes are on purpose: the job's own bash expands $0, $1 and $?.
     # The lock file at the end says whether the app is there, box often exits 0 on errors.
+    # A job that hangs would block every later one: box is stopped after 2 hours (exit 124),
+    # and RuntimeMaxSec stops the whole unit if even that does not end it.
     # shellcheck disable=SC2016
     systemd-run --quiet --collect --unit="swizdash-job-${id}" \
+        --property=RuntimeMaxSec=2h5min \
         --property=StandardInput=null \
         --property="StandardOutput=file:${jobs_dir}/${id}.log" \
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c '/usr/local/bin/swizzin/box "$0" "$1"; rc=$?; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
+        /bin/bash -c 'timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done
@@ -229,7 +233,8 @@ cmd_smart() {
     local d out
     {
         for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
-            out=$(smartctl -j -H -A -i "$d" 2> /dev/null) || true
+            # a disk that does not answer must not hold the whole card
+            out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
             [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" 2> /dev/null
         done
     } | jq -sc '{available: true, disks: .}'
@@ -242,11 +247,11 @@ cmd_fail2ban() {
     fi
     local jails j f tmp
     tmp=$(mktemp -d)
-    jails=$(fail2ban-client status 2> /dev/null | grep -oP 'Jail list:\s*\K.*' | tr -d ' ' | tr ',' ' ')
+    jails=$(timeout 10 fail2ban-client status 2> /dev/null | grep -oP 'Jail list:\s*\K.*' | tr -d ' ' | tr ',' ' ')
     {
         for j in $jails; do
             [[ $j =~ ^[A-Za-z0-9_.-]+$ ]] || continue
-            fail2ban-client status "$j" 2> /dev/null | jq -Rsc --arg j "$j" '{jail: $j, banned: ((capture("Banned IP list:\\s*(?<l>[^\\n]*)").l // "") | split(" ") | map(select(. != ""))), total: ((capture("Total banned:\\s*(?<n>[0-9]+)").n // "0") | tonumber), failed: ((capture("Currently failed:\\s*(?<n>[0-9]+)").n // "0") | tonumber)}'
+            timeout 10 fail2ban-client status "$j" 2> /dev/null | jq -Rsc --arg j "$j" '{jail: $j, banned: ((capture("Banned IP list:\\s*(?<l>[^\\n]*)").l // "") | split(" ") | map(select(. != ""))), total: ((capture("Total banned:\\s*(?<n>[0-9]+)").n // "0") | tonumber), failed: ((capture("Currently failed:\\s*(?<n>[0-9]+)").n // "0") | tonumber)}'
         done
     } | jq -sc '.' > "${tmp}/jails"
     # ban events of the last 30 days from the logs, newest log first, at most 5000
@@ -269,7 +274,7 @@ cmd_quota() {
     fi
     # blocks are 1 KiB
     local usage
-    usage=$(quota -wu "$user" 2> /dev/null | awk 'NR > 2 && NF >= 4 {gsub(/\*/, "", $2); print $2, $3; exit}')
+    usage=$(timeout 10 quota -wu "$user" 2> /dev/null | awk 'NR > 2 && NF >= 4 {gsub(/\*/, "", $2); print $2, $3; exit}')
     # no quota set for the master
     if [[ ! $usage =~ ^[0-9]+\ [0-9]+$ ]]; then
         echo '{"available": false}'
