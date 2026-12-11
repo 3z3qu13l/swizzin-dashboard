@@ -10,6 +10,9 @@
 - The S.M.A.R.T., fail2ban and quota cards stop waiting on a disk or a command that does not answer: the helper puts a timeout on `smartctl`, `fail2ban-client` and `quota`, and the dashboard stops reading a command's output soon after it ends (#33).
 - The release archive is reproducible: rebuilding a tag gives the checksum swizzin pins (see Release in the README). The Release workflow builds with a read-only token, and only publishes the archive in a second job that runs no npm.
 - The server writes a line to the journal (`journalctl -u swizdash`) for each action: start, stop or restart of a service, install or removal, reboot or power off, clearing the history, with the app, the unit and how it ended (`result=ok`, or `refused` with the helper's reason). Refused requests get a line too: a missing or wrong token on the socket, a cross-site request, a request the server or the helper turned down, with the reason. Refusals are limited to 5 lines a minute of each kind, then one line counts the others. No line holds a token, password or API key (#32).
+- The installed version of a git checkout (Medusa, SickGear, Tautulli, ruTorrent, swizzin) is read by the helper, running git as the checkout's owner: the server no longer turns off git's ownership check with `safe.directory=*` (#36).
+- An inherited name such as `constructor` as history range gets a 400, not a 500 with a stack trace in the journal (#37).
+- The server no longer sends `X-Frame-Options: DENY`, which conflicted with the `SAMEORIGIN` of swizzin's nginx; `frame-ancestors 'none'` in the CSP still forbids framing (#38).
 
 ## 0.1.20
 

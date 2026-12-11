@@ -164,6 +164,16 @@ cmd_appinfo() {
     if [[ $probe == *'{user}'* ]]; then
         output=$(timeout 10 setpriv --reuid="$user" --regid="$user" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
     fi
+    # a checkout belongs to another user: git runs as its owner, so the owner's .git/config
+    # only steers the owner's own git (no safe.directory=* for another user)
+    local checkout owner gid
+    checkout=$(app_field "$app" '.version.git')
+    if [[ -z $version && -n $checkout && -d $checkout ]]; then
+        owner=$(stat -c %U -- "$checkout")
+        if gid=$(id -g -- "$owner" 2> /dev/null); then
+            version=$(timeout 10 setpriv --reuid="$owner" --regid="$gid" --init-groups --reset-env -- git -C "$checkout" describe --tags --always 2> /dev/null | head -n 1 | head -c 200)
+        fi
+    fi
     # the key goes through the environment, readable by root only, not the arguments
     KEY=$key jq -nc --argjson paths "$paths" --arg version "$version" --arg output "$output" \
         '{paths: $paths, apikey: (if env.KEY == "" then null else env.KEY end), version: (if $version == "" then null else $version end), versionOutput: (if $output == "" then null else $output end)}'
