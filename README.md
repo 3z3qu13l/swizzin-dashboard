@@ -43,8 +43,8 @@ The dashboard can start services and run `box` as root, so every layer limits wh
 4. The server **never runs as root**. It can only call the helper through sudo, and the helper **checks every argument**: services must be listed in the catalog, users must be swizzin users, apps must have a `box` script, and only one install or removal runs at a time.
 5. Apps whose installer or removal asks questions are not offered: without anyone to answer, `box` would take the default answer, which can delete settings. The page says to run them over SSH.
 6. The code in `/opt/swizdash` and the catalog belong to root, the `swizdash` user cannot change what the helper reads.
-7. Passwords and API keys never appear in command lines, where any local user could read them: the helper hands them to `curl` and `jq` through standard input or the environment.
-8. Files and sockets in a user's home are read as that user, never as root.
+7. Passwords and API keys never appear in command lines, where any local user could read them: the helper hands them to `curl` and `jq` through standard input or the environment. It only sends them to a local port whose listener belongs to the app's user, so a process another user started on that port first gets nothing.
+8. Files and sockets in a user's home are read as that user, never as root. The other files the catalog points to are read as the owner of their folder.
 9. `box` checks the SHA-256 of the downloaded archive before installing it: swizzin pins the version and its checksum.
 10. nginx workers keep the token in memory and run as `www-data`, like PHP (ruTorrent). With `kernel.yama.ptrace_scope = 0`, the Debian default, any `www-data` process could read that memory: `box install` and `box upgrade swizdash` set it to 1, and `box remove swizdash` puts 0 back only where swizdash changed it. Ubuntu already uses 1.
 
