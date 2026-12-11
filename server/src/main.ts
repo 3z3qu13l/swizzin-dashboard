@@ -14,6 +14,7 @@ import { helper, helperJson, HelperError } from './helper.ts'
 import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
 import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, sensors, startSampler } from './system.ts'
+import { topProcesses } from './processes.ts'
 import { cached } from './util.ts'
 
 const started = Date.now()
@@ -138,6 +139,7 @@ route('GET', '/api/meta', async () => ({
 }))
 route('GET', '/api/summary', summary)
 route('GET', '/api/live', async () => live())
+route('GET', '/api/processes', topProcesses)
 route('GET', '/api/history', async (_r, _p, url) => {
   const h = history(url.searchParams.get('range') ?? '15m')
   if (!h) throw new HttpError(400, 'Unknown range')

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownUp, ClipboardCopy, Cpu, Database, HardDrive, MemoryStick, Power, RefreshCw, Server } from 'lucide-react'
-import { get, post, serverTime, type Meta } from '@/lib/api'
-import { useBandwidth, useLive, useMeta, useSummary } from '@/lib/queries'
+import { Activity, ArrowDownUp, ClipboardCopy, Cpu, Database, HardDrive, MemoryStick, Power, RefreshCw, Server } from 'lucide-react'
+import { get, post, serverTime, type Meta, type Processes } from '@/lib/api'
+import { useBandwidth, useLive, useMeta, useProcesses, useSummary } from '@/lib/queries'
 import { ago, bytes, cn, duration, pct, rate } from '@/lib/format'
 import { useNow } from '@/lib/hooks'
 import { useLayout } from '@/lib/layout'
@@ -142,6 +142,62 @@ function Memory() {
           ['Uptime', live ? duration(live.uptime) : '—'],
         ]}
       />
+    </Card>
+  )
+}
+
+function ProcList({
+  title,
+  rows,
+  value,
+  empty,
+}: {
+  title: string
+  rows: Processes['cpu'] | undefined
+  value: (p: Processes['cpu'][number]) => string
+  empty: string
+}) {
+  return (
+    <div>
+      <h3 className="mb-2 text-xs text-muted">{title}</h3>
+      {rows?.length ? (
+        <ol className="grid gap-1.5">
+          {rows.map((p) => (
+            <li key={p.pid} className="flex items-baseline gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate font-medium" title={`PID ${p.pid}`}>
+                {p.name}
+              </span>
+              <span className="truncate text-xs text-muted">{p.user}</span>
+              <span className="w-20 shrink-0 text-right tabular-nums">{value(p)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted">{rows ? empty : '—'}</p>
+      )}
+    </div>
+  )
+}
+
+/** The five processes using the most CPU, and the five using the most memory: name and account only. */
+function TopProcesses() {
+  const q = useProcesses()
+  const d = q.data
+  return (
+    <Card>
+      <CardHead
+        icon={<Activity className="size-4" />}
+        title="Top processes"
+        hint={d?.hidden ? 'Only swizdash’s own processes: /proc is mounted with hidepid' : 'CPU as a share of the whole machine, refreshed every 5 seconds'}
+      />
+      {q.error ? (
+        <ErrorNote error={q.error} />
+      ) : (
+        <div className="grid gap-6 px-5 pb-5 sm:grid-cols-2">
+          <ProcList title="By CPU" rows={d?.cpu} value={(p) => pct(p.cpu)} empty="Idle: no process used CPU" />
+          <ProcList title="By memory" rows={d?.memory} value={(p) => bytes(p.rss)} empty="No process found" />
+        </div>
+      )}
     </Card>
   )
 }
@@ -376,6 +432,10 @@ export function SystemDashboard() {
             <Board>
               <Processor />
               <Memory />
+              {/* two lists side by side, too wide for one column */}
+              <Wide>
+                <TopProcesses />
+              </Wide>
               <BandwidthChart />
               <Wide>
                 <HistoryCharts />
@@ -387,6 +447,7 @@ export function SystemDashboard() {
                 <Processor />
                 <Memory />
               </div>
+              <TopProcesses />
               <HistoryCharts />
               <BandwidthChart />
             </>

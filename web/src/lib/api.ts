@@ -267,6 +267,14 @@ export interface Download {
   items: { name: string; status: TorrentStatus; progress: number; size: number; ratio: number }[]
 }
 
+/** the processes using the most CPU and memory: short name and account only */
+export interface Processes {
+  cpu: { pid: number; name: string; user: string; cpu: number; rss: number }[]
+  memory: { pid: number; name: string; user: string; cpu: number; rss: number }[]
+  /** /proc is mounted with hidepid: only swizdash's own processes are seen */
+  hidden: boolean
+}
+
 export interface Job {
   id: string
   kind: 'install' | 'remove'

@@ -13,6 +13,7 @@ import type {
   Job,
   Live,
   Meta,
+  Processes,
   Quota,
   Smart,
   SoftwareUpdate,
@@ -66,3 +67,5 @@ export function useLive(): { live: Live | null; trail: Live[]; updatedAt: number
   const q = useQuery({ queryKey: ['live'], queryFn: fetchLive, refetchInterval: 2_000 })
   return { live: q.data?.live ?? null, trail: q.data?.trail ?? [], updatedAt: q.dataUpdatedAt }
 }
+// only while the Activity tab shows it
+export const useProcesses = () => useQuery({ queryKey: ['processes'], queryFn: () => get<Processes>('/api/processes'), refetchInterval: 5_000 })

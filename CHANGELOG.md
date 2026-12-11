@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- System > Activity shows the five processes using the most CPU and the five using the most memory, with their account. Only the short name is shown, never the command line, whose arguments can hold passwords. A server whose `/proc` hides other accounts' processes (`hidepid`) says so.
+
 ## 0.1.22
 
 - Sonarr, Radarr, Lidarr and Prowlarr installed for a user other than the master show their version, files and API key: the helper reads the owner swizzin stored for the app (`swizdb <app>/owner`), the master when there is none or when it is not a swizzin user, and checks that their port belongs to that user. Mylar installed for another user shows its data folder too (#62).
