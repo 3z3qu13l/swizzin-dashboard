@@ -297,7 +297,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && e.status !== 403) refused('request', { method: req.method, path: pathOf(req), status: e.status, reason: e.message })
       send(res, e.status, { error: e.message })
     } else if (e instanceof HelperError) {
-      if (!journaled.has(e)) refused('helper', { method: req.method, path: pathOf(req), reason: e.message })
+      if (req.method === 'POST' && !journaled.has(e)) refused('helper', { method: req.method, path: pathOf(req), reason: e.message })
       send(res, 409, { error: e.message })
     } else {
       console.error(e)

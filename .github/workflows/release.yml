@@ -46,7 +46,7 @@ jobs:
         with:
           name: swizdash
           path: dist
-      - name: The archive matches its checksum
+      - name: The archive was not damaged between the two jobs
         run: cd dist && sha256sum -c swizdash.tar.gz.sha256
       - name: Publish
         env:

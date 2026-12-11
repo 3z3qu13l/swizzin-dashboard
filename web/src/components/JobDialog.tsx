@@ -4,8 +4,8 @@ import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { get, type Job } from '@/lib/api'
 import { Badge, Dialog } from './ui'
 
-// the helper stops box after 2 hours with timeout, which exits 124
-const TIMED_OUT = 124
+// the helper stops box after 2 hours with timeout: 124, or 137 when it had to kill it
+const TIMED_OUT = [124, 137]
 
 /** Follows a box install or remove while it runs, then shows how it ended. */
 export function JobDialog({ id, name, onClose }: { id: string | null; name: string; onClose: () => void }) {
@@ -57,7 +57,9 @@ export function JobDialog({ id, name, onClose }: { id: string | null; name: stri
         ) : (
           <Badge tone="red">
             <XCircle className="size-3.5" />{' '}
-            {job.exitCode === TIMED_OUT ? 'Stopped after 2 hours' : `Failed${job.exitCode != null ? `, exit code ${job.exitCode}` : ''}`}
+            {job.exitCode != null && TIMED_OUT.includes(job.exitCode)
+              ? 'Stopped after 2 hours: if apt was running, run dpkg --configure -a over SSH'
+              : `Failed${job.exitCode != null ? `, exit code ${job.exitCode}` : ''}`}
           </Badge>
         )}
       </div>

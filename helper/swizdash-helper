@@ -66,7 +66,7 @@ cmd_service() {
 as_user() {
     local u=$1
     shift
-    setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- "$@"
+    setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- "$@"
 }
 
 # Owner of the nearest folder above a file that root does not own, root when there is
@@ -92,7 +92,7 @@ read_file() {
     if [[ $file != /home/* ]]; then
         u=$(folder_owner "$file") || return 0
     fi
-    timeout 3 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
+    timeout 3 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
 }
 
 # Whether every TCP listener on a port belongs to a user. Root sends passwords and API
@@ -162,7 +162,7 @@ cmd_appinfo() {
     local probe output=""
     probe=$(app_field "$app" '.version.cmd')
     if [[ $probe == *'{user}'* ]]; then
-        output=$(timeout 10 setpriv --reuid="$user" --regid="$user" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
+        output=$(timeout 10 setpriv --reuid="$user" --regid="$(id -g -- "$user")" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
     fi
     # a checkout belongs to another user: git runs as its owner, so the owner's .git/config
     # only steers the owner's own git (no safe.directory=* for another user)
@@ -243,7 +243,7 @@ cmd_smart() {
     local d out
     {
         for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
-            # a disk that does not answer must not hold the whole card
+            # a disk that does not answer stops holding the card: run() stops reading once smartctl is gone
             out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
             [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" 2> /dev/null
         done
@@ -335,7 +335,7 @@ user_downloads() {
     local u=$1 pass port sid folder jar reply
     pass=$(_get_user_password "$u")
     if [[ -S /var/run/${u}/.rtorrent.sock ]]; then
-        timeout 6 setpriv --reuid="$u" --regid="$u" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' |
+        timeout 6 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' |
 import json, socket, sys, xmlrpc.client
 
 def call(method, *params):

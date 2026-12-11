@@ -36,7 +36,7 @@ export function run(file: string, args: string[], timeoutMs = 10_000, env: Recor
     // execFile answers once stdout and stderr are closed: a grandchild that holds them (smartctl
     // stuck on a disk) would keep it waiting. Stop reading shortly after the child exits.
     child.once('exit', () => {
-      grace = setTimeout(stopReading, 1_000)
+      grace = setTimeout(stopReading, 3_000)
     })
     // last resort, when the child itself ignores the timeout's SIGTERM
     const deadline = setTimeout(() => {
