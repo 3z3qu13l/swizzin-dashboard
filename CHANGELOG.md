@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Home and the System menu say when the server waits for a reboot (`/run/reboot-required`, or a newer kernel in `/boot` than the one running), with the packages that asked for it (#66).
+- Home and the System menu warn when a disk is almost full: from 90% used, and in red from 95% (#67).
+- Each service of an app has a Logs button: the last 100 lines of its journal, whether it runs and since when, and how many times systemd restarted it. The root helper reads them for catalog units only, and removes escape and control characters (#68).
+- A removal from the page first saves the app's settings, its config file and data folder from the catalog, for its owner or for every user of an app with one instance per user, to `/var/backups/swizdash/<app>-<date>.<user>.tar.gz`: readable by root only, never deleted by the page. The app is stopped while they are copied, and each archive is read and written by `tar` running as that user, so a link in a user's folders leads nowhere else. If the backup fails, there is less than 1 GB and 5% of the disk to spare, or the settings are over 2 GB (Plex, Jellyfin, Emby: remove them over SSH), nothing is removed. The job's log gives the restore command. The confirmation says when the page does not know an app's settings, and names the entries that stop working without the app (#69).
 - System > Activity shows the five processes using the most CPU and the five using the most memory, with their account. Only the short name is shown, never the command line, whose arguments can hold passwords. A server whose `/proc` hides other accounts' processes (`hidepid`) says so.
 
 ## 0.1.22

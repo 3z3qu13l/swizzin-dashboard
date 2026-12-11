@@ -20,9 +20,9 @@ Your server, your apps and your torrents on one page, behind the swizzin login o
 
 | | |
 |---|---|
-| 🏠 **Home** | What needs a look (failed apps, pending updates), disk space, CPU and memory, active torrents, and the running apps to open. |
+| 🏠 **Home** | What needs a look (failed apps, pending updates, a pending reboot, an almost full disk), disk space, CPU and memory, active torrents, and the running apps to open. |
 | 📈 **System** | Live usage, the top processes by CPU and memory, 30 days of history and daily traffic (vnStat). Health: hardware, CPU vulnerabilities, thermal throttling, ECC errors, RAID and S.M.A.R.T., Fail2Ban bans. Copy a diagnostic, clear the history, restart or shut down. |
-| 🧩 **Apps** | Every app with its status, version, port, services, files and API key. Start, stop, restart, open or remove it, install the others (those that ask no questions) with `box` and follow the log live. |
+| 🧩 **Apps** | Every app with its status, version, port, services, files and API key. Start, stop, restart or open it, read the last lines of each service's journal, remove it (its settings are saved first), install the others (those that ask no questions) with `box` and follow the log live. |
 | ⬆️ **Updates** | swizzin, swizdash, the installed apps (apt or their latest GitHub release, checked every 6 hours) and the system packages, with the command to run. |
 | ⬇️ **Downloads** | Every torrent of rTorrent, qBittorrent, Transmission and Deluge, for every user, read only, filtered by status or client. |
 | 🎨 **Your way** | Two layouts (Atelier, a side menu with your apps one click away, or Mosaïque, a board of widgets), five glass themes, panel opacity and header blur. Search any app from the header. |
@@ -66,6 +66,7 @@ Tested on Debian 13 and Ubuntu 26.04. Needs Node.js 24 or newer, which `box` ins
 | Root helper | `/usr/local/sbin/swizdash-helper` | root, through one sudo rule |
 | History (SQLite) | `/var/lib/swizdash/history.db` | `swizdash` |
 | Install and removal logs | `/var/log/swizdash/jobs` | written by root, read by `swizdash` |
+| Settings saved before a removal | `/var/backups/swizdash` | root only, never deleted by the dashboard nor by `box remove swizdash` |
 
 ### The catalog
 

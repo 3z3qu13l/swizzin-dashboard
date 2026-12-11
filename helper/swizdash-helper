@@ -48,10 +48,10 @@ valid_app() {
 
 app_field() { jq -r --arg a "$1" ".apps[] | select(.id == \$a) | $2 // empty" "$catalog"; }
 
-# start, stop or restart a unit listed in the catalog. Templates only for a swizzin user.
-cmd_service() {
-    local action=${1:-} unit=${2:-} base instance=""
-    [[ $action =~ ^(start|stop|restart)$ ]] || die "invalid action"
+# check_unit <unit>: dies unless the unit is listed in the catalog, a template only for a swizzin user.
+# Prints the unit's base name (before @).
+check_unit() {
+    local unit=${1:-} base instance
     [[ $unit =~ ^([a-z0-9-]{1,40})(@([a-z][a-z0-9_.-]{0,31}))?$ ]] || die "invalid unit"
     base=${BASH_REMATCH[1]}
     instance=${BASH_REMATCH[3]}
@@ -61,6 +61,14 @@ cmd_service() {
     else
         jq -e --arg u "$base" '[.apps[].units[]] | index($u)' "$catalog" > /dev/null || die "unit not in catalog"
     fi
+    echo "$base"
+}
+
+# start, stop or restart a unit listed in the catalog
+cmd_service() {
+    local action=${1:-} unit=${2:-} base
+    [[ $action =~ ^(start|stop|restart)$ ]] || die "invalid action"
+    base=$(check_unit "$unit") || exit 2
     # the dashboard cannot stop itself or the web server it is reached through
     if [[ $action == stop && $base =~ ^(swizdash|nginx)$ ]]; then
         die "refusing to stop $base"
@@ -71,6 +79,23 @@ cmd_service() {
         return
     fi
     systemctl "$action" "${unit}.service"
+}
+
+# The last 100 lines of a catalog unit's journal, with its state and how often systemd restarted it.
+# Escape sequences and control characters are removed: a line must not drive a terminal or the page.
+cmd_journal() {
+    local unit=${1:-} state lines rc
+    check_unit "$unit" > /dev/null || exit 2
+    state=$(systemctl show "${unit}.service" -p ActiveState,SubState,ActiveEnterTimestamp,NRestarts 2> /dev/null)
+    lines=$(timeout 10 journalctl --unit="${unit}.service" --lines=100 --output=short-iso --no-pager --quiet 2> /dev/null |
+        tail -c 200000 | sed -E 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | tr -d '\000-\010\013-\037\177')
+    rc=$?
+    jq -n --arg unit "$unit" --arg state "$state" --arg lines "$lines" --argjson timedOut "$([[ $rc == 124 ]] && echo true || echo false)" '
+        ($state | split("\n") | map(select(contains("="))) | map(split("=") | {(.[0]): (.[1:] | join("="))}) | add // {}) as $s |
+        {unit: $unit, active: ($s.ActiveState // null), sub: ($s.SubState // null),
+         since: (if ($s.ActiveEnterTimestamp // "") == "" then null else $s.ActiveEnterTimestamp end),
+         restarts: (($s.NRestarts // "0") | tonumber? // 0),
+         timedOut: $timedOut, lines: ($lines | split("\n") | map(select(. != "")))}'
 }
 
 # Runs a command as a swizzin user. setpriv opens no PAM session, so the polling
@@ -191,6 +216,98 @@ cmd_appinfo() {
         '{paths: $paths, apikey: (if env.KEY == "" then null else env.KEY end), version: (if $version == "" then null else $version end), versionOutput: (if $output == "" then null else $output end)}'
 }
 
+backups_dir=/var/backups/swizdash
+
+# An app's catalog files to back up, one "<owner> <path>" per line: its config and data paths, for
+# its owner or, for an app with one instance per user (a unit ending in @), for every swizzin user.
+# A path is read as the owner of its folder: as the user under /home, else folder_owner.
+backup_paths() {
+    local app=$1 u p users
+    if jq -e --arg a "$app" '.apps[] | select(.id == $a) | .units // [] | map(endswith("@")) | any' "$catalog" > /dev/null; then
+        users=$(users)
+    else
+        users=$(app_owner "$app")
+    fi
+    for u in $users; do
+        jq -r --arg a "$app" '.apps[] | select(.id == $a) | .paths // {} | .config // empty, .data // empty' "$catalog" |
+            while read -r p; do
+                p=${p//\{user\}/$u}
+                [[ -e $p || -L $p ]] || continue
+                if [[ $p == /home/* ]]; then echo "$u $p"; else echo "$(folder_owner "$p") $p"; fi
+            done
+    done | sort -u -k2 | awk '{ for (i in seen) if (index($2, seen[i] "/") == 1) next; seen[NR] = $2; print }'
+}
+
+# Saves an app's settings before box removes it, one /var/backups/swizdash/<app>-<date>.<owner>.tar.gz
+# per account, root only. Run by the removal job: a failure stops the removal. The app is stopped first
+# (box remove stops it anyway), so its files hold still, and started again when the backup fails.
+# Each archive is written by tar running as the folder's owner, so root never walks a path a user
+# controls; links are stored as links. Over 2 GiB, or without room to spare, nothing is removed.
+cmd_backup() {
+    local app=${1:-} stamp owner list size free reserve file ok=1 u
+    local -a active=() files=() owners=()
+    valid_app "$app"
+    list=$(backup_paths "$app")
+    if [[ -z $list ]]; then
+        echo "[swizdash] ${app} has no settings the page knows of: nothing saved"
+        return 0
+    fi
+    size=$(cut -d' ' -f2- <<< "$list" | tr '\n' '\0' | xargs -0 du -sxb -- 2> /dev/null | awk '{s += $1} END {print s + 0}')
+    if ((size > 2 * 1024 * 1024 * 1024)); then
+        echo "[swizdash] ${app}'s settings are $((size / 1024 / 1024)) MB, over the 2 GB the page backs up: back them up and run box remove ${app} over SSH"
+        return 1
+    fi
+    install -d -m 700 "$backups_dir" || return 1
+    free=$(df -B1 --output=avail "$backups_dir" 2> /dev/null | tail -1 | tr -d ' ')
+    reserve=$(df -B1 --output=size "$backups_dir" 2> /dev/null | tail -1 | tr -d ' ')
+    if ! [[ $free =~ ^[0-9]+$ && $reserve =~ ^[0-9]+$ ]] || ((free < size + 1024 * 1024 * 1024 || free - size < reserve / 20)); then
+        echo "[swizdash] not enough room in ${backups_dir} for ${app}'s settings ($((size / 1024 / 1024)) MB), with 1 GB and 5% of the disk kept free"
+        return 1
+    fi
+    # the app's running units, stopped while its files are read
+    for u in $(jq -r --arg a "$app" '.apps[] | select(.id == $a) | .units // [] | .[] | if endswith("@") then . + "*" else . end' "$catalog"); do
+        mapfile -t -O "${#active[@]}" active < <(systemctl list-units --plain --no-legend --state=active "${u}.service" 2> /dev/null | awk '{print $1}')
+    done
+    ((${#active[@]})) && systemctl stop "${active[@]}"
+    stamp=$(date +%Y%m%d-%H%M%S)
+    mapfile -t owners < <(cut -d' ' -f1 <<< "$list" | sort -u)
+    for owner in "${owners[@]}"; do
+        file="${backups_dir}/${app}-${stamp}.${owner}.tar.gz"
+        files+=("$file")
+        # root opens the file, the owner's tar reads: a link in the path leads only where the owner can read.
+        # ulimit caps what tar writes, files added after du included.
+        if ! (
+            set -o pipefail
+            umask 077
+            ulimit -f $((2 * 1024 * 1024 * 1024 / 512))
+            awk -v o="$owner" '$1 == o { sub(/^[^ ]+ \//, ""); print }' <<< "$list" | tr '\n' '\0' |
+                setpriv --reuid="$owner" --regid="$(id -g -- "$owner")" --init-groups --reset-env -- tar -C / --one-file-system --null -T - -cf - |
+                gzip > "$file"
+        ); then
+            ok=0
+            break
+        fi
+    done
+    if ((!ok)); then
+        rm -f "${files[@]}"
+        ((${#active[@]})) && systemctl start "${active[@]}"
+        echo "[swizdash] the backup of ${app} failed: nothing removed"
+        return 1
+    fi
+    for file in "${files[@]}"; do
+        owner=${file%.tar.gz}
+        owner=${owner##*.}
+        echo "[swizdash] backup ${file} ($(du -h "$file" | cut -f1)), restore after reinstalling ${app}, as root:"
+        echo "[swizdash]   setpriv --reuid=${owner} --regid=$(id -g -- "$owner") --init-groups -- tar -C / -xzf - < ${file}"
+    done
+}
+
+# the backups the page made, newest first
+cmd_backups() {
+    find "$backups_dir" -maxdepth 1 -type f -name '*.tar.gz' -printf '%T@ %s %f\n' 2> /dev/null | sort -rn |
+        jq -Rsc 'split("\n") | map(select(. != "") | split(" ") | {at: (.[0] | tonumber | floor), size: (.[1] | tonumber), name: .[2]})'
+}
+
 # Installs or removes an app in the background with box, one job at a time.
 cmd_job() {
     local kind=${1:-} app=${2:-} id
@@ -231,7 +348,7 @@ cmd_job() {
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c 'timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
+        /bin/bash -c 'if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$1"; then echo "[swizdash] exit 1 lock 1"; exit 1; fi; SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done
@@ -513,6 +630,9 @@ cmd=${1:-}
 shift || true
 case $cmd in
     service) cmd_service "$@" ;;
+    backup) cmd_backup "$@" ;;
+    backups) cmd_backups ;;
+    journal) cmd_journal "$@" ;;
     appinfo) cmd_appinfo "$@" ;;
     scripts) cmd_scripts ;;
     job) cmd_job "$@" ;;

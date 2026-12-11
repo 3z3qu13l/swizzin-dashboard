@@ -25,7 +25,7 @@ export interface CatalogApp {
   web: string | null
   /** app on its own public port: fixed, or the listen port of its nginx site */
   link?: { scheme: 'http' | 'https'; port?: number; site?: string; path: string }
-  /** labelled files and folders shown in the app's details */
+  /** labelled files and folders shown in the app's details; config and data are also what a removal from the page backs up */
   paths: Record<string, string>
   /** the API key shown in the details: `key` read from `file`, of type xml, yaml, ini or json */
   apikey?: { file: string; type: string; key: string }
@@ -222,6 +222,10 @@ export interface AppRow {
   canStop: boolean
   hasScripts: { install: boolean; remove: boolean }
   note: string | null
+  /** installed entries that need this app (`requires`): they stop working without it */
+  usedBy: string[]
+  /** the catalog knows its settings files: a removal from the page saves them first */
+  backup: boolean
 }
 
 /** install, remove and upgrade scripts of box, listed by the helper: /etc/swizzin is root only */
@@ -276,6 +280,8 @@ export async function listApps(): Promise<AppRow[]> {
         canStop: !noStop.has(app.id),
         hasScripts: { install: hasInstall, remove: hasRemove },
         note,
+        backup: !!(app.paths?.config || app.paths?.data),
+        usedBy: apps.filter((o) => o.requires?.includes(app.id) && installed.has(o.id)).map((o) => o.name),
       } satisfies AppRow
     }),
   )

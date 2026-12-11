@@ -2,8 +2,9 @@ import { lazy, Suspense } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ExternalLink, LayoutGrid } from 'lucide-react'
 import { useApps, useMeta } from '@/lib/queries'
-import { useAttention } from '@/lib/attention'
+import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl, isRunning } from '@/lib/apps'
+import { bytes } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
 import { AppIcon } from '@/components/AppIcon'
 import { Board, Card, CardHead, Empty, Spinner } from '@/components/ui'
@@ -64,7 +65,7 @@ export function Home() {
   const meta = useMeta()
   const a = useAttention()
   const layout = useLayout()
-  const things = a.failed.length + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0)
+  const things = a.failed.length + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0) + (a.reboot ? 1 : 0) + a.fullDisks.length
   if (mode === 'packages') return <Navigate to="/apps?show=available" replace />
   if (mode === 'updates') return <Navigate to="/apps?show=updates" replace />
   return (
@@ -89,6 +90,16 @@ export function Home() {
               <span className="size-2 rounded-full bg-danger" /> {f.name} failed
             </Chip>
           ))}
+          {a.fullDisks.map((d) => (
+            <Chip key={d.mount} to="/system?tab=health" tone={d.percent >= DISK_CRITICAL ? 'danger' : 'warn'}>
+              {d.mount} is {Math.floor(d.percent)}% full, {bytes(d.free)} left
+            </Chip>
+          ))}
+          {a.reboot && (
+            <Chip to="/system" tone="warn">
+              <span title={a.reboot.packages.join(', ') || (a.reboot.kernel ? `kernel ${a.reboot.kernel}` : undefined)}>Reboot required</span>
+            </Chip>
+          )}
           {a.apps2update > 0 && (
             <Chip to="/apps?show=updates" tone="info">
               {a.apps2update} app update{a.apps2update === 1 ? '' : 's'}

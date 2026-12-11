@@ -270,3 +270,15 @@ export function parsePasswd(text: string): Map<number, string> {
   }
   return out
 }
+
+/** A kernel's flavour, what follows its version and ABI number: amd64, cloud-amd64, generic, aws, rpi-v8. */
+export function kernelFlavour(release: string): string {
+  return release.replace(/^[0-9][0-9.]*(\+[a-z]+[0-9]*)?(-[0-9]+)?-?/, '')
+}
+
+/** The newest kernel of a flavour among /boot's file names (vmlinuz-<version>), null when there is none. */
+export function newestKernel(names: string[], flavour: string): string | null {
+  const versions = names.flatMap((n) => (/^vmlinuz-(.+)$/.test(n) && kernelFlavour(n.slice(8)) === flavour ? [n.slice(8)] : []))
+  versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  return versions.at(-1) ?? null
+}
