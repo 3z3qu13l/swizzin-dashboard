@@ -246,3 +246,27 @@ export function throttleTotals(cpus: ThrottleCpu[]): { core: number; package: nu
   const sum = (m: Map<unknown, number>) => [...m.values()].reduce((a, b) => a + b, 0)
   return { core: sum(cores), package: sum(packages), throttledCores: [...cores.values()].filter((n) => n > 0).length }
 }
+
+/** /proc/<pid>/stat: the short name, the CPU time used (user + system) and the start time, in clock ticks,
+ * and the resident memory in pages. The name sits between the first ( and the last ), and may hold spaces
+ * and parentheses. */
+export function parseProcStat(text: string): { name: string; ticks: number; start: number; rss: number } | null {
+  const open = text.indexOf('(')
+  const close = text.lastIndexOf(')')
+  if (open < 0 || close < open) return null
+  // after the name: state is field 3, utime 14, stime 15, starttime 22 and rss 24
+  const f = text.slice(close + 2).split(' ')
+  const [utime, stime, start, rss] = [f[11], f[12], f[19], f[21]].map(Number)
+  if (![utime, stime, start, rss].every(Number.isFinite)) return null
+  return { name: text.slice(open + 1, close), ticks: utime + stime, start, rss }
+}
+
+/** /etc/passwd: user name by uid */
+export function parsePasswd(text: string): Map<number, string> {
+  const out = new Map<number, string>()
+  for (const l of text.split('\n')) {
+    const p = l.split(':')
+    if (p.length >= 3 && /^\d+$/.test(p[2])) out.set(Number(p[2]), p[0])
+  }
+  return out
+}

@@ -21,7 +21,7 @@ Your server, your apps and your torrents on one page, behind the swizzin login o
 | | |
 |---|---|
 | 🏠 **Home** | What needs a look (failed apps, pending updates), disk space, CPU and memory, active torrents, and the running apps to open. |
-| 📈 **System** | Live usage, 30 days of history and daily traffic (vnStat). Health: hardware, CPU vulnerabilities, thermal throttling, ECC errors, RAID and S.M.A.R.T., Fail2Ban bans. Copy a diagnostic, clear the history, restart or shut down. |
+| 📈 **System** | Live usage, the top processes by CPU and memory, 30 days of history and daily traffic (vnStat). Health: hardware, CPU vulnerabilities, thermal throttling, ECC errors, RAID and S.M.A.R.T., Fail2Ban bans. Copy a diagnostic, clear the history, restart or shut down. |
 | 🧩 **Apps** | Every app with its status, version, port, services, files and API key. Start, stop, restart, open or remove it, install the others (those that ask no questions) with `box` and follow the log live. |
 | ⬆️ **Updates** | swizzin, swizdash, the installed apps (apt or their latest GitHub release, checked every 6 hours) and the system packages, with the command to run. |
 | ⬇️ **Downloads** | Every torrent of rTorrent, qBittorrent, Transmission and Deluge, for every user, read only, filtered by status or client. |

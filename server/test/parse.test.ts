@@ -7,6 +7,8 @@ import {
   parseAptList,
   parseAptPolicy,
   parseMdstat,
+  parsePasswd,
+  parseProcStat,
   parseSystemctlShow,
   releaseTag,
   statusOf,
@@ -130,4 +132,17 @@ test('release tag from the redirect of releases/latest', () => {
   // no release yet: GitHub sends the release list
   assert.equal(releaseTag('https://github.com/a/b/releases'), null)
   assert.equal(releaseTag(null), null)
+})
+
+test('parseProcStat reads a name with spaces and parentheses, and the CPU ticks', () => {
+  const line = '1234 (Web Content (x)) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 75 0 0 20 0 30 0 5000 1000 200 18446744073709551615'
+  assert.deepEqual(parseProcStat(line), { name: 'Web Content (x)', ticks: 325, start: 5000, rss: 200 })
+  assert.equal(parseProcStat('garbage'), null)
+})
+
+test('parsePasswd maps uids to names', () => {
+  const m = parsePasswd('root:x:0:0:root:/root:/bin/bash\nalice:x:1001:1001::/home/alice:/bin/bash\nbroken\n')
+  assert.equal(m.get(0), 'root')
+  assert.equal(m.get(1001), 'alice')
+  assert.equal(m.size, 2)
 })
