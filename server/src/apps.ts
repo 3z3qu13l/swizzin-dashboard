@@ -33,7 +33,7 @@ export interface CatalogApp {
    * how the installed version is read, the first field set wins:
    * dpkg (package name); cmd + re (command output and the regex capturing the version, the first line without re;
    * run as the master when cmd has {user}, as swizdash otherwise);
-   * git (checkout, git describe); json + key; file (its whole content);
+   * git (checkout, git describe run by the helper as the checkout's owner); json + key; file (its whole content);
    * arr + api (the *arr config.xml, read for Port and UrlBase, and the API version: the helper asks /api/<api>/system/status
    * with the key from apikey, which it needs)
    */
@@ -174,8 +174,9 @@ export const appVersion = keyed(30 * 60_000, async (id: string): Promise<string 
     return firstMatch(r.stdout, v.re)
   }
   if (v.git) {
-    const r = await run('git', ['-c', 'safe.directory=*', '-C', v.git, 'describe', '--tags', '--always'])
-    return r.ok ? r.stdout.trim().replace(/^v/, '') : null
+    // checkouts belong to other users: the helper runs git describe as the owner
+    const info = await appInfo(id)
+    return info.version?.trim().replace(/^v/, '') || null
   }
   if (v.json && v.key) {
     try {

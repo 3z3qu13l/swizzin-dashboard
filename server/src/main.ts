@@ -234,8 +234,9 @@ async function serveStatic(res: ServerResponse, pathname: string): Promise<void>
 const server = createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff')
   res.setHeader('referrer-policy', 'same-origin')
-  res.setHeader('x-frame-options', 'DENY')
-  // only swizdash's own files run; styles may be inline (React and Radix set style attributes)
+  // only swizdash's own files run; styles may be inline (React and Radix set style attributes).
+  // frame-ancestors 'none' forbids framing; no X-Frame-Options here: swizzin's ssl-params.conf
+  // already sends one, and a second, different value would conflict with it
   res.setHeader(
     'content-security-policy',
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

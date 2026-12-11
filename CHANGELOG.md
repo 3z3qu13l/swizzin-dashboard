@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The installed version of a git checkout (Medusa, SickGear, Tautulli, ruTorrent, swizzin) is read by the helper, running git as the checkout's owner: the server no longer turns off git's ownership check with `safe.directory=*` (#36).
+- An inherited name such as `constructor` as history range gets a 400, not a 500 with a stack trace in the journal (#37).
+- The server no longer sends `X-Frame-Options: DENY`, which conflicted with the `SAMEORIGIN` of swizzin's nginx; `frame-ancestors 'none'` in the CSP still forbids framing (#38).
+
 ## 0.1.20
 
 - Airsonic leaves the catalog: swizzin no longer has its remover (3z3qu13l/swizzin#243).
