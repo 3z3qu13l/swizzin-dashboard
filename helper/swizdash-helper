@@ -209,7 +209,7 @@ cmd_job() {
     # no terminal: an unexpected question gets its default answer instead of hanging.
     # The single quotes are on purpose: the job's own bash expands $0, $1 and $?.
     # The lock file at the end says whether the app is there, box often exits 0 on errors.
-    # A job that hangs would block every later one: box is stopped after 2 hours (exit 124),
+    # A job that hangs would block every later one: box is stopped after 2 hours (exit 124, also when timeout had to kill it: a 137 before that is another kill, such as the OOM killer),
     # and RuntimeMaxSec stops the whole unit if even that does not end it.
     # shellcheck disable=SC2016
     systemd-run --quiet --collect --unit="swizdash-job-${id}" \
@@ -219,7 +219,7 @@ cmd_job() {
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c 'timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
+        /bin/bash -c 'timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done

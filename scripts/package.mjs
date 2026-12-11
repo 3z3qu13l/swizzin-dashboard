@@ -37,7 +37,7 @@ rmSync(join(dist, 'swizdash.tar'), { force: true })
 rmSync(join(dist, 'swizdash.tar.gz'), { force: true })
 if (gnuTar) {
   const epoch = process.env.SOURCE_DATE_EPOCH || commitTime()
-  const flags = ['--sort=name', `--mtime=@${epoch}`, '--owner=0', '--group=0', '--numeric-owner', '--mode=go-w']
+  const flags = ['--sort=name', `--mtime=@${epoch}`, '--owner=0', '--group=0', '--numeric-owner', '--mode=a+rX,u+w,go-w']
   execFileSync(gnuTar, ['-cf', 'swizdash.tar', ...flags, 'swizdash'], { cwd: dist, stdio: 'inherit' })
   execFileSync('gzip', ['-n', 'swizdash.tar'], { cwd: dist, stdio: 'inherit' })
 } else {
