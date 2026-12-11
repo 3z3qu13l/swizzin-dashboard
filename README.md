@@ -102,6 +102,16 @@ To try a local build: `SWIZDASH_ARCHIVE=/root/swizdash.tar.gz box install swizda
 2. Push a matching tag (`v0.1.2`). The Release workflow checks, tests, builds and publishes `swizdash.tar.gz` and its `.sha256`.
 3. In [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), set `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`: `box install` and `box upgrade` only install that release.
 
+The archive is reproducible: GNU tar sorts its files, dates them from the last commit (or `SOURCE_DATE_EPOCH`) and sets their owner to root, and gzip leaves out the name and date. To check a pinned checksum, rebuild its tag on Linux, like the Release workflow (same Node version, GNU tar and gzip), then compare with `swizdash_sha256` and the release's `.sha256`:
+
+```
+git checkout v0.1.2
+npm ci --prefix web --ignore-scripts && npm run build && npm run package
+cat dist/swizdash.tar.gz.sha256
+```
+
+On macOS, `npm run package` needs GNU tar (`brew install gnu-tar` gives `gtar`), and Apple's gzip may compress differently: compare the uncompressed archives instead, `gzip -dc swizdash.tar.gz | shasum -a 256` on both. Without GNU tar, `npm run package` warns and builds an archive that is not reproducible (in CI, it fails).
+
 ## License
 
 GPL-3.0-or-later, like swizzin.
