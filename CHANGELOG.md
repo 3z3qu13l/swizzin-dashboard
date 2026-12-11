@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Sonarr, Radarr, Lidarr and Prowlarr installed for a user other than the master show their version, files and API key: the helper reads the owner swizzin stored for the app (`swizdb <app>/owner`), the master when there is none or when it is not a swizzin user, and checks that their port belongs to that user. Mylar installed for another user shows its data folder too (#62).
+- The S.M.A.R.T. card asks every disk at once, 25 s in all: a few disks that do not answer no longer empty the card, and each one shows as unknown, the others with their data. A disk whose smartctl is still stuck from an earlier refresh is not asked again (#63).
+- The README is shorter, with screenshots on made-up data. The security and threat model sections are gone.
+
 ## 0.1.21
 
 - The helper only sends a password or an API key to a local port when the process listening there belongs to the expected user: the master for Sonarr, Radarr, Lidarr and Prowlarr, the torrent's user for qBittorrent, Transmission and Deluge. Another local user who binds the port first, while the app is stopped or starting, gets nothing. The *arr apps are only asked for their version while their service runs (#29).
