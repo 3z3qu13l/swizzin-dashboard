@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The root helper reads the files, API key and backups of Sonarr, Radarr, Lidarr, Prowlarr and Mylar in the master's home: swizzin no longer lets another user own them (3z3qu13l/swizzin#311), and the owner it stored before is no longer read, so a key left by an older install cannot point the dashboard at another user's folder. An app still installed for another owner shows no files, key or version, and a removal from the page saves nothing (its data stays in the owner's home): move it first, as swizzin's CHANGELOG says.
+
 ## 0.1.29
 
 - When the master is signed in, the account that manages the whole server, a Master band runs across Atelier's menu under swizdash's name, and Mosaïque's top bar shows a Master badge after swizdash's name (its icon alone on a phone). Another user sees neither.
