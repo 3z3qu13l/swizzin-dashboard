@@ -56,6 +56,14 @@ The address is printed at the end (`https://<server>:8444` unless that port is t
 
 Tested on Debian 13 and Ubuntu 26.04. Needs Node.js 24 or newer, which `box` installs if needed.
 
+## Who can log in
+
+Only the master user. swizdash manages the whole server as root: it installs, removes and upgrades apps, starts and stops any of them, reads their logs. Other swizzin users cannot log in.
+
+For a page each user can log in to, install the original swizzin panel too (`box install panel`): every user logs in with their own password, sees their own apps and can restart them, but cannot install or remove anything. On a server with other users, run both.
+
+swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it. `https://<server>/` opens the panel when it is installed, and leads to swizdash's port otherwise.
+
 ## How it works
 
 | Part | Where | Runs as |

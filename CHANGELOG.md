@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README: who can log in (the master only) and when to install the swizzin panel too, for the other users.
 - Tautulli's Open link goes to `/tautulli/`, the path swizzin's nginx serves, not the old `/plexpy/` redirect; Resilio Sync's goes to `https://…:8888/gui`, the scheme swizzin turns on for its web UI (`force_https`).
 
 ## 0.1.26
