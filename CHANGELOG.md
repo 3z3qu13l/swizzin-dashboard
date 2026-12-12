@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When the master is signed in, the account that manages the whole server, a Master band runs across Atelier's menu under swizdash's name, and Mosaïque's top bar shows a Master badge after swizdash's name (its icon alone on a phone). Another user sees neither.
+
 ## 0.1.28
 
 - The swizzin panel leaves the catalog: swizzin no longer has any script for it (3z3qu13l/swizzin#303).
