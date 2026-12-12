@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.26
 
 - File Browser, Rapidleech and XMRig leave the catalog: swizzin no longer has any script for them (3z3qu13l/swizzin#296).
 
