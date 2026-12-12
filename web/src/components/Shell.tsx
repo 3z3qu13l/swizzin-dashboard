@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router'
 import {
   ChevronDown,
   CircleArrowUp,
+  Crown,
   Cpu,
   Download,
   ExternalLink,
@@ -106,6 +107,39 @@ function Software({ onNavigate }: { onNavigate: () => void }) {
         )
       })}
     </div>
+  )
+}
+
+const masterTitle = (user: string) => `Signed in as ${user}, the master: you manage the whole server`
+
+/** Atelier's menu, under swizdash's name: a band across it when the master is signed in. Another user sees none. */
+function MasterBand() {
+  const meta = useMeta()
+  if (!meta.data?.admin) return null
+  return (
+    <div
+      title={masterTitle(meta.data.user)}
+      className="mb-3 flex h-9 items-center gap-2 border-y border-warn/25 bg-warn/10 px-5 text-sm font-semibold text-warn"
+    >
+      <Crown className="size-4" aria-hidden />
+      Master <span className="font-medium text-muted">full access</span>
+    </div>
+  )
+}
+
+/** Mosaïque's top bar has no room for the band: a badge, its icon alone on a phone (the word is read out) */
+function MasterBadge() {
+  const meta = useMeta()
+  if (!meta.data?.admin) return null
+  return (
+    // as tall as the search box beside it
+    <span
+      title={masterTitle(meta.data.user)}
+      className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-warn/10 px-3.5 text-sm font-semibold text-warn ring-1 ring-warn/25 ring-inset"
+    >
+      <Crown className="size-4" aria-hidden />
+      <span className="sr-only sm:not-sr-only">Master</span>
+    </span>
   )
 }
 
@@ -285,7 +319,9 @@ function TopBar({ picker, search }: { picker: ReactNode; search: ReactNode }) {
         title={meta.data ? `Signed in as ${meta.data.user}, version ${meta.data.version}` : undefined}
       />
       <span className="hidden text-lg font-bold tracking-tight lg:inline">swizdash</span>
-      <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ml-4">
+      <MasterBadge />
+      {/* the Master badge already sets the menu apart from the name: no extra margin after it */}
+      <nav aria-label="Main" className={cn('flex min-w-0 flex-1 gap-1 overflow-x-auto', !meta.data?.admin && 'lg:ml-4')}>
         {pages.map((p) => (
           <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} title={p.label}>
             <p.icon className="size-4" aria-hidden />
@@ -344,6 +380,7 @@ function SideMenu({
           <X className="size-5 text-muted" />
         </button>
       </div>
+      <MasterBand />
       <nav className="flex-1 overflow-y-auto px-3 pb-6">
         {pages.map((p) => (
           <NavLink key={p.to} to={p.to} end={p.to === '/'} className={link} onClick={onClose}>
