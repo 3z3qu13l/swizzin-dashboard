@@ -60,7 +60,7 @@ export function action(name: string, fields: Fields): void {
 }
 
 /** What a refusal is counted under: a few fixed kinds, so a flood cannot grow the limiter. */
-export type RefusalKind = 'token' | 'cross-site' | 'request' | 'helper'
+export type RefusalKind = 'token' | 'user' | 'role' | 'cross-site' | 'request' | 'helper'
 
 const refusalWindowMs = 60_000
 const refusals = rateLimit(5, refusalWindowMs)

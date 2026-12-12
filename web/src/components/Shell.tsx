@@ -15,7 +15,7 @@ import {
   Server,
   X,
 } from 'lucide-react'
-import { useApps, useDownloads, useLive, useMeta } from '@/lib/queries'
+import { useAdmin, useApps, useDownloads, useLive, useMeta } from '@/lib/queries'
 import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl } from '@/lib/apps'
 import { cn, pct, rate } from '@/lib/format'
@@ -165,12 +165,13 @@ const subscribeWide = (cb: () => void) => {
 }
 const isWide = () => window.matchMedia(wideQuery).matches
 
-/** the menu's pages, with a count of what needs a look */
+/** the menu's pages, with a count of what needs a look; System and Updates are the admin's */
 function usePages() {
   const attention = useAttention()
   const downloads = useDownloads()
+  const admin = useAdmin()
   const active = (downloads.data ?? []).reduce((a, d) => a + d.active, 0)
-  return [
+  const pages = [
     { to: '/', label: 'Home', icon: House, count: 0, tone: '', what: '' },
     {
       to: '/system',
@@ -191,6 +192,7 @@ function usePages() {
     { to: '/updates', label: 'Updates', icon: CircleArrowUp, count: attention.updates, tone: 'bg-warn/15 text-warn', what: 'pending' },
     { to: '/downloads', label: 'Downloads', icon: Download, count: active, tone: 'bg-surface-2 text-muted', what: 'active' },
   ]
+  return admin ? pages : pages.filter((p) => p.to !== '/system' && p.to !== '/updates')
 }
 
 function Count({ page }: { page: ReturnType<typeof usePages>[number] }) {
@@ -280,7 +282,7 @@ function TopBar({ picker, search }: { picker: ReactNode; search: ReactNode }) {
         src="/favicon.svg"
         alt=""
         className="size-7 shrink-0"
-        title={meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : undefined}
+        title={meta.data ? `Signed in as ${meta.data.user}, version ${meta.data.version}` : undefined}
       />
       <span className="hidden text-lg font-bold tracking-tight lg:inline">swizdash</span>
       <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ml-4">
@@ -351,7 +353,7 @@ function SideMenu({
         ))}
         <Software onNavigate={onClose} />
       </nav>
-      <p className="border-t border-line px-5 py-3 text-xs text-muted">{meta.data ? `Signed in as ${meta.data.master}, version ${meta.data.version}` : ' '}</p>
+      <p className="border-t border-line px-5 py-3 text-xs text-muted">{meta.data ? `Signed in as ${meta.data.user}, version ${meta.data.version}` : ' '}</p>
     </aside>
   )
 }

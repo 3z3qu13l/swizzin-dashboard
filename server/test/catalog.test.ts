@@ -58,3 +58,11 @@ test('paths are absolute, {user} is the only placeholder', () => {
     }
   }
 })
+
+test('a perUser entry is a web page without a service of its own', () => {
+  for (const a of catalog.apps) {
+    if (!a.perUser) continue
+    assert.ok(a.web, `${a.id}: perUser without web`)
+    assert.equal(a.units.length, 0, `${a.id}: perUser with units`)
+  }
+})

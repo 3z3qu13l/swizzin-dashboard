@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Eye, EyeOff, ExternalLink, Play, RotateCw, ScrollText, Square, Trash2 } from 'lucide-react'
 import { get, post, type AppInfo, type AppRow, type AppUpdate, type Journal } from '@/lib/api'
 import { appUrl, isRunning, listedApps } from '@/lib/apps'
-import { useAppUpdates, useApps, useMeta, useRunningJob } from '@/lib/queries'
+import { useAdmin, useAppUpdates, useApps, useMeta, useRunningJob } from '@/lib/queries'
 import { usePaged } from '@/lib/hooks'
 import { cn } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
@@ -72,11 +72,13 @@ const pathLabels: Record<string, string> = { config: 'Configuration', data: 'Dat
 
 /** an app's services, files and access; `narrow` stacks them, for a Mosaïque column */
 function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<typeof useServiceAction>; onRemove: (() => void) | null; narrow?: boolean }) {
-  const info = useQuery({ queryKey: ['appinfo', app.id], queryFn: () => get<AppInfo>(`/api/apps/${app.id}/info`) })
+  // files and API keys are the admin's: another user only gets the services and the address
+  const admin = useAdmin()
+  const info = useQuery({ queryKey: ['appinfo', app.id], queryFn: () => get<AppInfo>(`/api/apps/${app.id}/info`), enabled: admin })
   const [showKey, setShowKey] = useState(false)
   const [logs, setLogs] = useState<string | null>(null)
   return (
-    <div className={cn('grid gap-6 bg-surface-2/40 px-5 py-4', !narrow && 'md:grid-cols-3')}>
+    <div className={cn('grid gap-6 bg-surface-2/40 px-5 py-4', !narrow && (admin ? 'md:grid-cols-3' : 'md:grid-cols-2'))}>
       <JournalDialog app={app} unit={logs} onClose={() => setLogs(null)} />
       <div>
         <h4 className="mb-2 text-xs font-semibold text-muted">Services</h4>
@@ -111,31 +113,33 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
         )}
         {svc.error && <p className="mt-2 text-xs text-danger">{svc.error.message}</p>}
       </div>
-      <div>
-        <h4 className="mb-2 text-xs font-semibold text-muted">Files</h4>
-        {info.isPending ? (
-          <Spinner />
-        ) : info.error ? (
-          <p className="text-sm text-danger">{info.error.message}</p>
-        ) : Object.keys(info.data.paths).length === 0 ? (
-          <p className="text-sm text-muted">No known files for this app.</p>
-        ) : (
-          <dl className="space-y-2">
-            {Object.entries(info.data.paths).map(([k, p]) => (
-              <div key={k}>
-                <dt className="flex items-center gap-2 text-xs text-muted">
-                  {pathLabels[k] ?? k}
-                  {!p.exists && <Badge tone="amber">missing</Badge>}
-                </dt>
-                <dd className="flex items-center gap-1">
-                  <code className={cn('flex-1 truncate font-mono text-xs', !p.exists && 'text-muted line-through')}>{p.path}</code>
-                  <CopyButton text={p.path} label="Copy path" />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
+      {admin && (
+        <div>
+          <h4 className="mb-2 text-xs font-semibold text-muted">Files</h4>
+          {info.isPending ? (
+            <Spinner />
+          ) : info.error ? (
+            <p className="text-sm text-danger">{info.error.message}</p>
+          ) : Object.keys(info.data.paths).length === 0 ? (
+            <p className="text-sm text-muted">No known files for this app.</p>
+          ) : (
+            <dl className="space-y-2">
+              {Object.entries(info.data.paths).map(([k, p]) => (
+                <div key={k}>
+                  <dt className="flex items-center gap-2 text-xs text-muted">
+                    {pathLabels[k] ?? k}
+                    {!p.exists && <Badge tone="amber">missing</Badge>}
+                  </dt>
+                  <dd className="flex items-center gap-1">
+                    <code className={cn('flex-1 truncate font-mono text-xs', !p.exists && 'text-muted line-through')}>{p.path}</code>
+                    <CopyButton text={p.path} label="Copy path" />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
       <div>
         <h4 className="mb-2 text-xs font-semibold text-muted">Access</h4>
         <dl className="space-y-2 text-sm">
@@ -169,12 +173,14 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
           {!appUrl(app) && !app.port && !info.data?.apikey && <p className="text-muted">No web interface.</p>}
         </dl>
       </div>
-      <div className={cn('flex flex-wrap items-center gap-3 border-t border-line pt-3', !narrow && 'md:col-span-3')}>
-        <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={!app.canRemove || !onRemove} onClick={() => onRemove?.()}>
-          <Trash2 className="size-4" /> Remove {app.name}
-        </Button>
-        {app.note && <p className="flex-1 text-xs text-muted">{app.note}</p>}
-      </div>
+      {admin && (
+        <div className={cn('flex flex-wrap items-center gap-3 border-t border-line pt-3', !narrow && 'md:col-span-3')}>
+          <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={!app.canRemove || !onRemove} onClick={() => onRemove?.()}>
+            <Trash2 className="size-4" /> Remove {app.name}
+          </Button>
+          {app.note && <p className="flex-1 text-xs text-muted">{app.note}</p>}
+        </div>
+      )}
     </div>
   )
 }
@@ -357,6 +363,7 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
   const { shown, pager, reset } = usePaged(rows)
   const mosaique = useLayout() === 'mosaique'
   const categories = useMeta().data?.categories ?? []
+  const admin = useAdmin()
 
   const search = (
     <SearchInput value={text} onChange={(v) => (setText(v), reset())} label="Find an app" className={cn('max-w-sm', !mosaique && 'mx-5 mt-4 mb-2')} />
@@ -367,8 +374,8 @@ export function AppControl({ filter }: { filter: ControlFilter }) {
   ) : q.error ? (
     <ErrorNote error={q.error} />
   ) : rows.length === 0 ? (
-    <Empty title={t ? 'No app matches' : filter === 'installed' ? 'No app installed yet' : `No ${filter} app`}>
-      {!t && filter === 'installed' && 'Install one from Available.'}
+    <Empty title={t ? 'No app matches' : filter === 'installed' ? (admin ? 'No app installed yet' : 'No app runs under your name') : `No ${filter} app`}>
+      {!t && filter === 'installed' && (admin ? 'Install one from Available.' : 'Ask the admin to set one up for you.')}
     </Empty>
   ) : null
   const dialogs = (

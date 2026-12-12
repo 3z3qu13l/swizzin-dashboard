@@ -4,7 +4,7 @@
 
 **A modern web dashboard for [swizzin](https://swizzin.ltd) seedboxes.**
 
-Your server, your apps and your torrents on one page, behind the swizzin login of the master user.
+Your server, your apps and your torrents on one page, behind the swizzin login: the master manages the server, every other user their own apps.
 
 [![Release](https://img.shields.io/github/v/release/3z3qu13l/swizzin-dashboard?label=release)](https://github.com/3z3qu13l/swizzin-dashboard/releases)
 [![CI](https://github.com/3z3qu13l/swizzin-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/3z3qu13l/swizzin-dashboard/actions/workflows/ci.yml)
@@ -58,11 +58,17 @@ Tested on Debian 13 and Ubuntu 26.04. Needs Node.js 24 or newer, which `box` ins
 
 ## Who can log in
 
-Only the master user. swizdash manages the whole server as root: it installs, removes and upgrades apps, starts and stops any of them, reads their logs. Other swizzin users cannot log in.
+Every swizzin user, with their own swizzin password.
 
-For a page each user can log in to, install the original swizzin panel too (`box install panel`): every user logs in with their own password, sees their own apps and can restart them, but cannot install or remove anything. On a server with other users, run both.
+| | The master | Another user |
+|---|---|---|
+| Apps | every app: install, remove, upgrade, start, stop, logs, files and API keys | only their own instances (`rtorrent@<user>`, `deluged@<user>`…) and the pages each user has (ruTorrent, the download listings): start, stop, restart, open, logs |
+| Torrents and quota | every user's | their own |
+| Server | System, Updates, reboot, processes, disks, SMART, Fail2Ban | the CPU, memory and network load only |
 
-swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it. The panel, when installed, serves `https://<server>/`.
+nginx checks the password and passes the name on, and swizdash trusts it only with the token nginx adds. Every route of the server is the master's unless `server/src/main.ts` declares it with `userRoute`, and `server/test/roles.test.ts` lists those. The root helper runs another user's requests through its `user` command, which refuses a service that is not theirs.
+
+swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it.
 
 ## How it works
 

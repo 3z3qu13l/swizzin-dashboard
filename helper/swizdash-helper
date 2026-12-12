@@ -421,9 +421,9 @@ cmd_fail2ban() {
     rm -rf "$tmp"
 }
 
+# cmd_quota [user]: the disk quota of a user, the master's by default
 cmd_quota() {
-    local user
-    user=$(master)
+    local user=${1:-$(master)}
     if ! command -v quota > /dev/null || [[ ! -f /install/.quota.lock ]]; then
         echo '{"available": false}'
         return 0
@@ -602,10 +602,10 @@ PY
     fi
 }
 
-# torrents per client, every swizzin user at once. Each user gets 20 seconds at most,
+# torrents per client, of every swizzin user at once or of one ($1). Each user gets 20 seconds at most,
 # below the dashboard's 30: nothing outlives the request.
 cmd_downloads() {
-    local u tmp
+    local only=${1:-} u tmp
     tmp=$(mktemp -d)
     # shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/users
@@ -613,6 +613,7 @@ cmd_downloads() {
     export qbt_mark
     while read -r u; do
         [[ $u =~ ^[a-z_][a-z0-9_.-]*$ ]] || continue
+        [[ -z $only || $u == "$only" ]] || continue
         # shellcheck disable=SC2016
         timeout -k 2 20 bash -c 'user_downloads "$1"' _ "$u" > "${tmp}/${u}" &
     done < <(_get_user_list)
@@ -631,6 +632,28 @@ cmd_power() {
     echo "scheduled"
 }
 
+# What a swizzin user other than the master may ask, with their name first: only their own
+# instances of the catalog's per-user units (name@user), their torrents and their quota.
+# The dashboard checks it too: this is the second barrier, if a route let more through.
+cmd_user() {
+    local user=${1:-} cmd=${2:-}
+    [[ $user =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && is_user "$user" || die "unknown user"
+    shift 2 || die "no command"
+    case $cmd in
+        service)
+            [[ ${2:-} == *"@${user}" ]] || die "not your service"
+            cmd_service "$@"
+            ;;
+        journal)
+            [[ ${1:-} == *"@${user}" ]] || die "not your service"
+            cmd_journal "$@"
+            ;;
+        downloads) cmd_downloads "$user" ;;
+        quota) cmd_quota "$user" ;;
+        *) die "unknown command" ;;
+    esac
+}
+
 cmd=${1:-}
 shift || true
 case $cmd in
@@ -646,5 +669,6 @@ case $cmd in
     quota) cmd_quota ;;
     downloads) cmd_downloads ;;
     power) cmd_power "$@" ;;
+    user) cmd_user "$@" ;;
     *) die "unknown command" ;;
 esac

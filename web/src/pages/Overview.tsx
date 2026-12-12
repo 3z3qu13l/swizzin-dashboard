@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, HardDrive } from 'lucide-react'
-import { useDownloads, useLive, useQuota, useSummary } from '@/lib/queries'
+import { useAdmin, useDownloads, useLive, useQuota, useSummary } from '@/lib/queries'
 import { bytes, pct } from '@/lib/format'
 import { Ring } from '@/components/gauges'
 import { useThemeColors } from '@/lib/hooks'
@@ -11,7 +11,10 @@ import { clientNames, downloadKey } from '@/lib/downloads'
 export function Storage() {
   const s = useSummary()
   const quota = useQuota()
-  const [view, setView] = useState<'system' | 'quota'>('system')
+  const admin = useAdmin()
+  const [chosen, setView] = useState<'system' | 'quota'>('system')
+  // another user sees their own quota only, not the server's disks
+  const view = admin ? chosen : 'quota'
   const hasQuota = quota.data?.available
   return (
     <Card className="lg:col-span-2">
@@ -19,7 +22,7 @@ export function Storage() {
         icon={<HardDrive className="size-4" />}
         title="Storage"
         right={
-          hasQuota ? (
+          hasQuota && admin ? (
             <Segmented
               value={view}
               onChange={setView}
@@ -42,6 +45,12 @@ export function Storage() {
             </div>
             <Bar className="mt-3" value={quota.data.limit ? (100 * (quota.data.used ?? 0)) / quota.data.limit : 0} color="bg-disk" />
           </div>
+        ) : !admin ? (
+          quota.isPending ? (
+            <Spinner />
+          ) : (
+            <Empty title="No disk quota is set for you" />
+          )
         ) : s.isPending ? (
           <Spinner />
         ) : s.error ? (
@@ -107,6 +116,7 @@ export function Resources() {
 
 export function DownloadsSummary() {
   const q = useDownloads()
+  const admin = useAdmin()
   const list = q.data ?? []
   const active = list.reduce((a, d) => a + d.active, 0)
   return (
@@ -114,7 +124,7 @@ export function DownloadsSummary() {
       <CardHead
         icon={<Download className="size-4" />}
         title={q.data ? `${active} active download${active === 1 ? '' : 's'}` : 'Downloads'}
-        hint="rTorrent, qBittorrent, Transmission and Deluge, every user"
+        hint={`rTorrent, qBittorrent, Transmission and Deluge, ${admin ? 'every user' : 'yours'}`}
         right={
           list.length > 0 ? (
             <Link to="/downloads" className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface-2 hover:text-text">

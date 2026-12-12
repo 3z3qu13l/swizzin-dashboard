@@ -15,7 +15,7 @@ import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
 import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, rebootNeeded, sensors, startSampler } from './system.ts'
 import { topProcesses } from './processes.ts'
-import { cached } from './util.ts'
+import { cached, keyed } from './util.ts'
 
 const started = Date.now()
 const version: string = (() => {
@@ -69,6 +69,18 @@ function tokenOk(req: IncomingMessage): boolean {
   return got.length === want.length && timingSafeEqual(got, want)
 }
 
+/** Who is signed in: nginx checks the password and sets this header, the token proves nginx sent it. The master is the admin. */
+export interface Who {
+  name: string
+  admin: boolean
+}
+
+function whoOf(req: IncomingMessage): Who | null {
+  const name = String(req.headers['x-swizdash-user'] ?? '')
+  if (!/^[a-z_][a-z0-9_.-]{0,31}$/.test(name)) return null
+  return { name, admin: !!config.master && name === config.master }
+}
+
 /** Browsers always send these on cross-site requests, a forged form or fetch is refused. */
 function sameOrigin(req: IncomingMessage): boolean {
   const site = req.headers['sec-fetch-site']
@@ -119,28 +131,39 @@ const fail2ban = cached(60_000, async () => {
 })
 const quota = cached(60_000, () => helperJson<unknown>(['quota']))
 const downloads = cached(60_000, () => helperJson<unknown[]>(['downloads'], 30_000))
+// a user's own: the helper checks the name again and reads nothing of the other users
+const userQuota = keyed(60_000, (user: string) => helperJson<unknown>(['user', user, 'quota']))
+const userDownloads = keyed(60_000, (user: string) => helperJson<unknown[]>(['user', user, 'downloads'], 30_000))
 
 async function summary() {
   const [cpu, ds, temp, freq, sys, reboot] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded()])
   return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot }
 }
 
-type Handler = (req: IncomingMessage, params: string[], url: URL) => Promise<unknown>
-const routes: { method: string; re: RegExp; h: Handler }[] = []
-const route = (method: string, path: string, h: Handler) => routes.push({ method, re: new RegExp(`^${path.replace(/:\w+/g, '([a-z0-9_.@-]+)')}$`), h })
+type Handler = (req: IncomingMessage, params: string[], url: URL, who: Who) => Promise<unknown>
+const routes: { method: string; re: RegExp; h: Handler; users: boolean }[] = []
+const add = (users: boolean, method: string, path: string, h: Handler) =>
+  routes.push({ method, re: new RegExp(`^${path.replace(/:\w+/g, '([a-z0-9_.@-]+)')}$`), h, users })
+/** A route for the admin only. Every route is, unless declared with userRoute: one forgotten stays closed. */
+const route = (method: string, path: string, h: Handler) => add(false, method, path, h)
+/** A route every swizzin user may call: the handler gives a user only what is theirs. */
+const userRoute = (method: string, path: string, h: Handler) => add(true, method, path, h)
 
 // boot: when the machine started, which tells a reboot from a restart of swizdash alone
-route('GET', '/api/meta', async () => ({
+userRoute('GET', '/api/meta', async (_r, _p, _u, who) => ({
   version,
   started,
   boot: Math.round(Date.now() - uptime() * 1000),
   master: config.master,
+  user: who.name,
+  admin: who.admin,
   categories: catalog.categories,
 }))
 route('GET', '/api/summary', summary)
-route('GET', '/api/live', async () => live())
+// the server's load, as the old swizzin panel showed every user
+userRoute('GET', '/api/live', async () => live())
 route('GET', '/api/processes', topProcesses)
-route('GET', '/api/history', async (_r, _p, url) => {
+userRoute('GET', '/api/history', async (_r, _p, url) => {
   const h = history(url.searchParams.get('range') ?? '15m')
   if (!h) throw new HttpError(400, 'Unknown range')
   return h
@@ -161,10 +184,10 @@ route('GET', '/api/system/hardware', async () => {
 })
 route('GET', '/api/system/smart', smart)
 route('GET', '/api/system/fail2ban', fail2ban)
-route('GET', '/api/system/quota', quota)
+userRoute('GET', '/api/system/quota', async (_r, _p, _u, who) => (who.admin ? quota() : userQuota(who.name)))
 // the card only needs the counts, the list of torrents goes to the Downloads page
-route('GET', '/api/downloads', async (_r, _p, url) => {
-  const list = (await downloads()) as { items?: unknown[] }[]
+userRoute('GET', '/api/downloads', async (_r, _p, url, who) => {
+  const list = (await (who.admin ? downloads() : userDownloads(who.name))) as { items?: unknown[] }[]
   return url.searchParams.get('items') === '0' ? list.map((d) => ({ ...d, items: [] })) : list
 })
 route('POST', '/api/system/power', async (req) => {
@@ -176,33 +199,38 @@ route('POST', '/api/system/power', async (req) => {
   return { ok: true }
 })
 
-route('GET', '/api/apps', async () => ({ apps: await listApps() }))
+userRoute('GET', '/api/apps', async (_r, _p, _u, who) => ({ apps: await listApps(who.admin ? null : who.name) }))
 route('GET', '/api/apps/:id/info', async (_r, [id]) => {
   if (!catalogApp(id)) throw new HttpError(404, 'Unknown app')
   const { paths, apikey } = await appInfo(id)
   return { paths, apikey }
 })
 // the last lines of one of the app's units, read by the helper (the journal is root's)
-route('GET', '/api/apps/:id/journal', async (_r, [id], url) => {
+// a user's own instances only (name@user), checked here and again by the helper
+const ownUnit = (who: Who, unit: string) => who.admin || unit.endsWith(`@${who.name}`)
+userRoute('GET', '/api/apps/:id/journal', async (_r, [id], url, who) => {
   const app = catalogApp(id)
   if (!app) throw new HttpError(404, 'Unknown app')
   const unit = url.searchParams.get('unit') ?? ''
-  if (!allowedUnit(app, unit)) throw new HttpError(400, 'Unit not allowed')
-  return helperJson(['journal', unit], 20_000)
+  if (!allowedUnit(app, unit) || !ownUnit(who, unit)) throw new HttpError(400, 'Unit not allowed')
+  return helperJson(who.admin ? ['journal', unit] : ['user', who.name, 'journal', unit], 20_000)
 })
-route('POST', '/api/apps/:id/service', async (req, [id]) => {
+userRoute('POST', '/api/apps/:id/service', async (req, [id], _u, who) => {
   const app = catalogApp(id)
   if (!app) throw new HttpError(404, 'Unknown app')
   const b = await body(req)
   const action = String(b.action ?? '')
   if (!['start', 'stop', 'restart'].includes(action)) throw new HttpError(400, 'Unknown action')
-  const rows = await listApps()
+  const rows = await listApps(who.admin ? null : who.name)
   const row = rows.find((r) => r.id === id)
   if (!row?.installed) throw new HttpError(409, 'Not installed')
   const units = b.unit ? [String(b.unit)] : row.units.map((u) => u.unit)
   if (!units.length) throw new HttpError(409, 'This app has no service')
-  for (const u of units) if (!allowedUnit(app, u)) throw new HttpError(400, 'Unit not allowed')
-  for (const u of units) await audited(`service.${action}`, { app: id, unit: u }, () => helper(['service', action, u], 120_000))
+  for (const u of units) if (!allowedUnit(app, u) || !ownUnit(who, u)) throw new HttpError(400, 'Unit not allowed')
+  for (const u of units)
+    await audited(`service.${action}`, { app: id, unit: u, user: who.name }, () =>
+      helper(who.admin ? ['service', action, u] : ['user', who.name, 'service', action, u], 120_000),
+    )
   forgetVersion(id)
   return { ok: true }
 })
@@ -281,6 +309,11 @@ const server = createServer(async (req, res) => {
       refused('token', { method: req.method, path: pathOf(req), token: req.headers['x-swizdash-token'] ? 'wrong' : 'missing' })
       throw new HttpError(403, 'Forbidden')
     }
+    const who = whoOf(req)
+    if (!who) {
+      refused('user', { method: req.method, path: pathOf(req) })
+      throw new HttpError(403, 'Forbidden')
+    }
     const url = new URL(req.url ?? '/', 'http://local')
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed')
@@ -295,7 +328,11 @@ const server = createServer(async (req, res) => {
       if (r.method !== req.method) continue
       const m = r.re.exec(url.pathname)
       if (!m) continue
-      send(res, 200, await r.h(req, m.slice(1), url))
+      if (!r.users && !who.admin) {
+        refused('role', { method: req.method, path: url.pathname, user: who.name })
+        throw new HttpError(403, 'Only the admin can do this')
+      }
+      send(res, 200, await r.h(req, m.slice(1), url, who))
       return
     }
     throw new HttpError(404, 'Not found')
