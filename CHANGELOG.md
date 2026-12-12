@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.29
 
 - When the master is signed in, the account that manages the whole server, a Master band runs across Atelier's menu under swizdash's name, and Mosaïque's top bar shows a Master badge after swizdash's name (its icon alone on a phone). Another user sees neither.
 - Development: the web app's dev server passes `SWIZDASH_DEV_USER` as the signed-in user, which the server needs since 0.1.27.
