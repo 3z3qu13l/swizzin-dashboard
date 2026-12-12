@@ -52,7 +52,7 @@ app_field() { jq -r --arg a "$1" ".apps[] | select(.id == \$a) | $2 // empty" "$
 # Prints the unit's base name (before @).
 check_unit() {
     local unit=${1:-} base instance
-    [[ $unit =~ ^([a-z0-9-]{1,40})(@([a-z][a-z0-9_.-]{0,31}))?$ ]] || die "invalid unit"
+    [[ $unit =~ ^([a-z0-9-]{1,40})(@([a-z_][a-z0-9_.-]{0,31}))?$ ]] || die "invalid unit"
     base=${BASH_REMATCH[1]}
     instance=${BASH_REMATCH[3]}
     if [[ -n $instance ]]; then
@@ -634,7 +634,7 @@ cmd_power() {
 
 # What a swizzin user other than the master may ask, with their name first: only their own
 # instances of the catalog's per-user units (name@user), their torrents and their quota.
-# The dashboard checks it too: this is the second barrier, if a route let more through.
+# The dashboard checks it too: the second barrier, if one of its user routes let another user's unit through.
 cmd_user() {
     local user=${1:-} cmd=${2:-}
     if [[ ! $user =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] || ! is_user "$user"; then die "unknown user"; fi

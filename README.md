@@ -58,7 +58,7 @@ Tested on Debian 13 and Ubuntu 26.04. Needs Node.js 24 or newer, which `box` ins
 
 ## Who can log in
 
-Every swizzin user, with their own swizzin password.
+Every swizzin user (an account with its home in `/home`), with their own swizzin password.
 
 | | The master | Another user |
 |---|---|---|
@@ -66,7 +66,7 @@ Every swizzin user, with their own swizzin password.
 | Torrents and quota | every user's | their own |
 | Server | System, Updates, reboot, processes, disks, SMART, Fail2Ban | the CPU, memory and network load only |
 
-nginx checks the password and passes the name on, and swizdash trusts it only with the token nginx adds. Every route of the server is the master's unless `server/src/main.ts` declares it with `userRoute`, and `server/test/roles.test.ts` lists those. The root helper runs another user's requests through its `user` command, which refuses a service that is not theirs.
+nginx checks the password and passes the name on, and swizdash trusts it only with the token nginx adds. Every route of the server is the master's unless `server/src/main.ts` declares it with `userRoute`, and `server/test/roles.test.ts` lists those. The root helper runs another user's requests through its `user` command, which refuses a service that is not theirs: a second barrier if one of those routes let another user's unit through. A user's app is listed while their instance is enabled or running: one an admin stopped and disabled is hidden from them.
 
 swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it.
 

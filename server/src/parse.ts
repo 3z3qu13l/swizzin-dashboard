@@ -38,7 +38,7 @@ export function statusOf(units: UnitState[]): Status {
 
 /** a unit of the catalog: `name`, or `name@user` for a per-user template `name@` */
 export function allowedUnit(units: string[], unit: string): boolean {
-  return units.some((u) => (u.endsWith('@') ? unit.startsWith(u) && /^[a-z][a-z0-9_.-]*$/.test(unit.slice(u.length)) : unit === u))
+  return units.some((u) => (u.endsWith('@') ? unit.startsWith(u) && /^[a-z_][a-z0-9_.-]*$/.test(unit.slice(u.length)) : unit === u))
 }
 
 /** the version in a program's output: the regex's first group, or the first line */
