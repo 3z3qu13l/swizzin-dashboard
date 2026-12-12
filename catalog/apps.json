@@ -247,7 +247,7 @@
       "id": "filebrowser",
       "name": "File Browser",
       "category": "File Management",
-      "desc": "Web file manager for your home folder",
+      "desc": "Web file manager, archived upstream: no longer installed, move to FileBrowser Quantum",
       "units": ["filebrowser"],
       "web": "/filebrowser/",
       "paths": {
