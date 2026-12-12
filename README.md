@@ -10,7 +10,7 @@ Your server, your apps and your torrents on one page, behind the swizzin login: 
 [![CI](https://github.com/3z3qu13l/swizzin-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/3z3qu13l/swizzin-dashboard/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-![Home: storage, CPU and memory, active downloads and the apps to open](docs/screenshots/home.png)
+![Home: the Master band under swizdash's name, storage, CPU and memory, active downloads and the apps to open](docs/screenshots/home.png)
 
 </div>
 
@@ -41,6 +41,12 @@ Your server, your apps and your torrents on one page, behind the swizzin login: 
   </tr>
   <tr>
     <td colspan="2" align="center"><b>Downloads</b></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/mosaique.png" alt="The Mosaïque layout: the menu on top, with the Master badge, and the home page as a board of widgets"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Mosaïque layout</b></td>
   </tr>
 </table>
 
