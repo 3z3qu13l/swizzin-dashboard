@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- File Browser is no longer installed by swizzin (archived upstream, no more security fixes, 3z3qu13l/swizzin#275): its entry stays so the servers that still run it can stop or remove it from the dashboard (`box update` tells them to move to FileBrowser Quantum).
 - Decluttarr's description no longer names Readarr, which swizzin no longer installs.
 
 ## 0.1.24
