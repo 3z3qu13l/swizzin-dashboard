@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.27
 
 - Every swizzin user can log in, with their own password, once swizzin's nginx lets them (3z3qu13l/swizzin, swizdash 0.1.27 and later). The master keeps the whole page. Another user sees only the apps that run under their name, with start, stop, restart and logs, the pages each user has (ruTorrent, the download listings), their own torrents and quota, and the server's CPU, memory and network load. System, Updates, installs, removals, files and API keys stay the master's.
 - The server refuses every route to another user unless it is declared for every user, and the root helper's new `user` command runs only that user's own services: a second barrier if one of those routes let another user's unit through.
