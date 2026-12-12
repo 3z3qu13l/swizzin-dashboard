@@ -62,7 +62,7 @@ Only the master user. swizdash manages the whole server as root: it installs, re
 
 For a page each user can log in to, install the original swizzin panel too (`box install panel`): every user logs in with their own password, sees their own apps and can restart them, but cannot install or remove anything. On a server with other users, run both.
 
-swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it. `https://<server>/` opens the panel when it is installed, and leads to swizdash's port otherwise.
+swizdash keeps its own port on purpose: its protection against requests sent from other sites checks that they come from its own address, and the apps on the main site (`https://<server>/...`) must not share it. `https://<server>/` opens the panel when it is installed, and leads to swizdash's port when only swizdash is (unless you serve your own page there). Give the master a strong password: swizdash's address is easy to find.
 
 ## How it works
 
