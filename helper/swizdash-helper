@@ -16,18 +16,6 @@ die() {
 
 master() { cut -d: -f1 < /root/.master.info; }
 
-# The account an app runs as: the owner swizzin stored for it (swizdb <app>/owner, set for the
-# *arr apps and Mylar), the master otherwise. Only a swizzin user counts.
-app_owner() {
-    local o
-    o=$(head -c 64 "/var/lib/swizzin/db/${1}/owner" 2> /dev/null)
-    if [[ -n $o ]] && is_user "$o"; then
-        echo "$o"
-    else
-        master
-    fi
-}
-
 # swizzin users, one per line
 users() {
     # shellcheck source=/dev/null
@@ -158,7 +146,7 @@ read_key() {
 cmd_appinfo() {
     local app=${1:-} user paths key file type kname arrconf api port base version="" conf unit
     valid_app "$app"
-    user=$(app_owner "$app")
+    user=$(master)
     paths=$(jq -c --arg a "$app" '.apps[] | select(.id == $a) | .paths // {}' "$catalog")
     paths=$(jq -c --arg u "$user" 'with_entries(.value |= gsub("\\{user\\}"; $u))' <<< "$paths")
     paths=$(jq -c 'to_entries' <<< "$paths" | jq -c '.[]' | while read -r entry; do
@@ -219,14 +207,14 @@ cmd_appinfo() {
 backups_dir=/var/backups/swizdash
 
 # An app's catalog files to back up, one "<owner> <path>" per line: its config and data paths, for
-# its owner or, for an app with one instance per user (a unit ending in @), for every swizzin user.
+# the master or, for an app with a unit ending in @, for every swizzin user who has them.
 # A path is read as the owner of its folder: as the user under /home, else folder_owner.
 backup_paths() {
     local app=$1 u p users
     if jq -e --arg a "$app" '.apps[] | select(.id == $a) | .units // [] | map(endswith("@")) | any' "$catalog" > /dev/null; then
         users=$(users)
     else
-        users=$(app_owner "$app")
+        users=$(master)
     fi
     for u in $users; do
         jq -r --arg a "$app" '.apps[] | select(.id == $a) | .paths // {} | .config // empty, .data // empty' "$catalog" |

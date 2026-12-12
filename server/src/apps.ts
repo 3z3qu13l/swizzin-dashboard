@@ -9,7 +9,7 @@ import { allowedUnit as allowedUnitOf, firstMatch, parseSystemctlShow, statusOf,
 
 /**
  * One entry of catalog/apps.json, the reference for its format. The server, the root helper
- * (helper/swizdash-helper) and server/test/catalog.test.ts read it. {user}, the app's owner (the one swizzin stored for it, else the master), is replaced
+ * (helper/swizdash-helper) and server/test/catalog.test.ts read it. {user}, the master, is replaced
  * in paths, apikey.file, version.cmd and version.arr only.
  */
 export interface CatalogApp {
@@ -32,7 +32,7 @@ export interface CatalogApp {
   /**
    * how the installed version is read, the first field set wins:
    * dpkg (package name); cmd + re (command output and the regex capturing the version, the first line without re;
-   * run as that owner when cmd has {user}, as swizdash otherwise);
+   * run as the master when cmd has {user}, as swizdash otherwise);
    * git (checkout, git describe run by the helper as the checkout's owner); json + key; file (its whole content);
    * arr + api (the *arr config.xml, read for Port and UrlBase, and the API version: the helper asks /api/<api>/system/status
    * with the key from apikey, which it needs)
@@ -173,7 +173,7 @@ export const appVersion = keyed(30 * 60_000, async (id: string): Promise<string 
     return r.ok && r.stdout ? r.stdout.replace(/^\d+:/, '').replace(/[-+~].*$/, '') : null
   }
   if (v.cmd?.includes('{user}')) {
-    // the owner's home is not readable by swizdash: the helper runs it as the owner
+    // the master's home is not readable by swizdash: the helper runs it as the master
     const info = await appInfo(id)
     return info.versionOutput ? firstMatch(info.versionOutput, v.re) : null
   }
@@ -205,7 +205,7 @@ export interface AppInfo {
   paths: Record<string, { path: string; exists: boolean }>
   apikey: string | null
   version: string | null
-  /** output of a version probe the helper ran as the app's owner */
+  /** output of a version probe the helper ran as the master */
   versionOutput: string | null
 }
 
