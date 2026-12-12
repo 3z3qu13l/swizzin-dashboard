@@ -113,7 +113,7 @@ npm run build      # web app in dist/public
 npm run package    # dist/swizdash.tar.gz
 ```
 
-For the web app, start a server on a test machine with `SWIZDASH_PORT=8799 SWIZDASH_TOKEN_FILE=<file> node server/src/main.ts`, open a tunnel with `ssh -L 8799:127.0.0.1:8799 root@<server>`, then run `SWIZDASH_DEV_TOKEN=<token> npm --prefix web run dev`.
+For the web app, start a server on a test machine with `SWIZDASH_PORT=8799 SWIZDASH_TOKEN_FILE=<file> SWIZDASH_MASTER=<master> node server/src/main.ts` (without the master's name, nobody is the master), open a tunnel with `ssh -L 8799:127.0.0.1:8799 root@<server>`, then run `SWIZDASH_DEV_TOKEN=<token> SWIZDASH_DEV_USER=<user> npm --prefix web run dev`: the user is the swizzin account to be, the master or another one.
 
 To try a local build: `SWIZDASH_ARCHIVE=/root/swizdash.tar.gz box install swizdash` (or `box upgrade swizdash`). Then copy `scripts/smoke.sh` to that server and run it as root: it checks the services, permissions, protections and API.
 
