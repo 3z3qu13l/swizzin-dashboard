@@ -74,7 +74,7 @@
         "dpkg": "resilio-sync"
       },
       "link": {
-        "scheme": "http",
+        "scheme": "https",
         "port": 8888,
         "path": "/gui"
       }
@@ -1198,7 +1198,7 @@
       "category": "Monitoring",
       "desc": "Statistics and history for Plex",
       "units": ["tautulli"],
-      "web": "/plexpy/",
+      "web": "/tautulli/",
       "paths": {
         "config": "/opt/tautulli/config.ini",
         "data": "/opt/tautulli",

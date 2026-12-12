@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tautulli's Open link goes to `/tautulli/`, the path swizzin's nginx serves, not the old `/plexpy/` redirect; Resilio Sync's goes to `https://…:8888/gui`, the scheme swizzin turns on for its web UI (`force_https`).
+
 ## 0.1.26
 
 - File Browser, Rapidleech and XMRig leave the catalog: swizzin no longer has any script for them (3z3qu13l/swizzin#296).
