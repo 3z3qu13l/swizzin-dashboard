@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The swizzin panel leaves the catalog: swizzin no longer has any script for it (3z3qu13l/swizzin#303).
+
 ## 0.1.27
 
 - Every swizzin user can log in, with their own password, once swizzin's nginx lets them (3z3qu13l/swizzin, swizdash 0.1.27 and later). The master keeps the whole page. Another user sees only the apps that run under their name, with start, stop, restart and logs, the pages each user has (ruTorrent, the download listings), their own torrents and quota, and the server's CPU, memory and network load. System, Updates, installs, removals, files and API keys stay the master's.
