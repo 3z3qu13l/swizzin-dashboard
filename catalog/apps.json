@@ -700,21 +700,6 @@
       }
     },
     {
-      "id": "panel",
-      "name": "swizzin panel",
-      "category": "Monitoring",
-      "desc": "The original swizzin web dashboard",
-      "units": ["panel"],
-      "web": "/",
-      "paths": {
-        "config": "/opt/swizzin/swizzin.cfg",
-        "install": "/opt/swizzin"
-      },
-      "version": {
-        "git": "/opt/swizzin"
-      }
-    },
-    {
       "id": "plex",
       "name": "Plex",
       "category": "Media Servers",

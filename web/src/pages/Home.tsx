@@ -60,7 +60,7 @@ function OpenApps() {
   )
 }
 
-/** Another user's home: their apps and torrents, their quota, and the server's load as the old swizzin panel showed it. */
+/** Another user's home: their apps and torrents, their quota, and the server's load. */
 function UserHome() {
   const meta = useMeta()
   const a = useAttention()

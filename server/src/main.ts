@@ -171,7 +171,7 @@ userRoute('GET', '/api/meta', async (_r, _p, _u, who) => ({
   categories: catalog.categories,
 }))
 route('GET', '/api/summary', summary)
-// the server's load, as the old swizzin panel showed every user
+// the server's load: every user sees it
 userRoute('GET', '/api/live', async () => live())
 route('GET', '/api/processes', topProcesses)
 userRoute('GET', '/api/history', async (_r, _p, url) => {
