@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.28
 
 - The swizzin panel leaves the catalog: swizzin no longer has any script for it (3z3qu13l/swizzin#303).
 
