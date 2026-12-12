@@ -298,9 +298,13 @@ export async function listApps(user: string | null = null): Promise<AppRow[]> {
     }),
   )
   if (!user) return rows
+  const own = new Set(rows.filter((r) => r.units.length > 0).map((r) => r.id))
+  // a perUser page needs the user's own instance of each app it requires that runs one per user (rtorrent-files: none, deluge-files: deluge)
+  const mine = (id: string) =>
+    !!byId.get(id)?.perUser && (byId.get(id)?.requires ?? []).every((r) => own.has(r) || !byId.get(r)?.units.some((u) => u.endsWith('@')))
   // what the admin alone may see or do is left out
   return rows
-    .filter((r) => r.installed && (r.units.length > 0 || byId.get(r.id)?.perUser))
+    .filter((r) => r.installed && (own.has(r.id) || mine(r.id)))
     .map((r) => ({
       ...r,
       port: null,

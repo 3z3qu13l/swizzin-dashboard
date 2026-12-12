@@ -125,7 +125,8 @@ export interface Meta {
   version: string
   started: number
   boot: number
-  master: string
+  /** null for another user */
+  master: string | null
   /** who is signed in, and whether it is the master: other users only see and control their own apps */
   user: string
   admin: boolean

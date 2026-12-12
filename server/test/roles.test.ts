@@ -27,6 +27,11 @@ test('the routes open to every user are the ones listed here', () => {
 test('the server refuses every admin route to another user, and a request without a user', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'swizdash-roles-'))
   writeFileSync(join(dir, 'token'), 'secret')
+  // bob is a swizzin user, guest only a name added to /etc/htpasswd by hand
+  writeFileSync(
+    join(dir, 'passwd'),
+    'admin:x:1000:1000::/home/admin:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\nguest:x:1002:1002::/var/guest:/usr/sbin/nologin\n',
+  )
   const port = 20000 + Math.floor(Math.random() * 20000)
   const server = spawn(process.execPath, [new URL('../src/main.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')], {
     env: {
@@ -35,6 +40,7 @@ test('the server refuses every admin route to another user, and a request withou
       SWIZDASH_PORT: String(port),
       SWIZDASH_TOKEN_FILE: join(dir, 'token'),
       SWIZDASH_DATA: dir,
+      SWIZDASH_PASSWD: join(dir, 'passwd'),
       SWIZDASH_MASTER: 'admin',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -64,11 +70,16 @@ test('the server refuses every admin route to another user, and a request withou
     assert.equal(res.status, 403, `${r} answered ${res.status} to a user`)
     assert.equal(((await res.json()) as { error: string }).error, 'Only the admin can do this', r)
   }
-  assert.equal((await ask('GET', '/api/meta')).status, 403, 'no user')
+  const none = await ask('GET', '/api/meta')
+  assert.equal(none.status, 403, 'no user')
+  assert.match(((await none.json()) as { error: string }).error, /box upgrade swizdash/)
   assert.equal((await ask('GET', '/api/meta', 'Bob;')).status, 403, 'not a user name')
-  const meta = (await (await ask('GET', '/api/meta', 'bob')).json()) as { user: string; admin: boolean }
+  assert.equal((await ask('GET', '/api/meta', 'guest')).status, 403, 'not a swizzin user')
+  assert.equal((await ask('GET', '/api/meta', 'carol')).status, 403, 'no account')
+  const meta = (await (await ask('GET', '/api/meta', 'bob')).json()) as { user: string; admin: boolean; master: string | null }
   assert.equal(meta.user, 'bob')
   assert.equal(meta.admin, false)
+  assert.equal(meta.master, null)
   assert.equal(((await (await ask('GET', '/api/meta', 'admin')).json()) as { admin: boolean }).admin, true)
   // a user's journal and service requests name only their own instances
   assert.equal((await ask('GET', '/api/apps/rtorrent/journal?unit=rtorrent@admin', 'bob')).status, 400)

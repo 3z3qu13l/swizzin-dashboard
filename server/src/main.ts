@@ -15,7 +15,7 @@ import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
 import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, rebootNeeded, sensors, startSampler } from './system.ts'
 import { topProcesses } from './processes.ts'
-import { cached, keyed } from './util.ts'
+import { cached, keyed, readText } from './util.ts'
 
 const started = Date.now()
 const version: string = (() => {
@@ -75,9 +75,20 @@ export interface Who {
   admin: boolean
 }
 
-function whoOf(req: IncomingMessage): Who | null {
+// swizzin users have a /home/<name> account: a name an admin added to /etc/htpasswd by hand, for one web page, is not let in
+const accounts = cached(60_000, async () => {
+  const names = new Set<string>()
+  for (const l of ((await readText(config.passwd)) ?? '').split('\n')) {
+    const f = l.split(':')
+    if (f.length >= 6 && f[5] === `/home/${f[0]}`) names.add(f[0])
+  }
+  return names
+})
+
+async function whoOf(req: IncomingMessage): Promise<Who | null> {
   const name = String(req.headers['x-swizdash-user'] ?? '')
   if (!/^[a-z_][a-z0-9_.-]{0,31}$/.test(name)) return null
+  if (name !== config.master && !(await accounts()).has(name)) return null
   return { name, admin: !!config.master && name === config.master }
 }
 
@@ -154,7 +165,8 @@ userRoute('GET', '/api/meta', async (_r, _p, _u, who) => ({
   version,
   started,
   boot: Math.round(Date.now() - uptime() * 1000),
-  master: config.master,
+  // the master's name opens SSH too: only the master gets it
+  master: who.admin ? config.master : null,
   user: who.name,
   admin: who.admin,
   categories: catalog.categories,
@@ -309,10 +321,11 @@ const server = createServer(async (req, res) => {
       refused('token', { method: req.method, path: pathOf(req), token: req.headers['x-swizdash-token'] ? 'wrong' : 'missing' })
       throw new HttpError(403, 'Forbidden')
     }
-    const who = whoOf(req)
+    const who = await whoOf(req)
     if (!who) {
-      refused('user', { method: req.method, path: pathOf(req) })
-      throw new HttpError(403, 'Forbidden')
+      refused('user', { method: req.method, path: pathOf(req), user: req.headers['x-swizdash-user'] ? 'unknown' : 'missing' })
+      // no name: an nginx config older than this swizdash, which box upgrade swizdash writes again
+      throw new HttpError(403, req.headers['x-swizdash-user'] ? 'Forbidden' : 'nginx does not pass the user name: run box upgrade swizdash')
     }
     const url = new URL(req.url ?? '/', 'http://local')
     if (!url.pathname.startsWith('/api/')) {
