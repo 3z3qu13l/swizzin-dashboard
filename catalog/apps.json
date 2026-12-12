@@ -160,6 +160,7 @@
       "desc": "What Deluge downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
       "units": [],
       "web": "/deluge.downloads/",
+      "perUser": true,
       "requires": ["deluge", "nginx"],
       "core": true,
       "paths": {
@@ -782,6 +783,7 @@
       "desc": "What qBittorrent downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
       "units": [],
       "web": "/qbittorrent.downloads/",
+      "perUser": true,
       "requires": ["qbittorrent", "nginx"],
       "core": true,
       "paths": {
@@ -925,6 +927,7 @@
       "desc": "What rTorrent downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
       "units": [],
       "web": "/rtorrent.downloads/",
+      "perUser": true,
       "requires": ["rutorrent", "nginx"],
       "core": true,
       "paths": {
@@ -947,6 +950,7 @@
       "desc": "Web interface for rTorrent",
       "units": [],
       "web": "/rutorrent/",
+      "perUser": true,
       "paths": {
         "config": "/srv/rutorrent/conf/config.php",
         "install": "/srv/rutorrent"
@@ -1262,6 +1266,7 @@
       "desc": "What Transmission downloaded, to browse and download in nginx's directory listing (fancyindex, flat theme)",
       "units": [],
       "web": "/transmission.downloads/",
+      "perUser": true,
       "requires": ["transmission", "nginx"],
       "core": true,
       "paths": {

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- README: who can log in (the master only) and when to install the swizzin panel too, for the other users.
+- Every swizzin user can log in, with their own password, once swizzin's nginx lets them (3z3qu13l/swizzin, swizdash 0.1.27 and later). The master keeps the whole page. Another user sees only the apps that run under their name, with start, stop, restart and logs, the pages each user has (ruTorrent, the download listings), their own torrents and quota, and the server's CPU, memory and network load. System, Updates, installs, removals, files and API keys stay the master's.
+- The server refuses every route to another user unless it is declared for every user, and the root helper's new `user` command runs only that user's own services: a second barrier if one of those routes let another user's unit through.
+- Needs swizzin's nginx config that passes the user name: until `box update` and `box upgrade swizdash` write it, swizdash answers 403 to everyone and says so. The release says so in its `package.json` (`"features": ["users"]`), which swizzin reads before letting other users in.
 - Tautulli's Open link goes to `/tautulli/`, the path swizzin's nginx serves, not the old `/plexpy/` redirect; Resilio Sync's goes to `https://…:8888/gui`, the scheme swizzin turns on for its web UI (`force_https`).
 
 ## 0.1.26

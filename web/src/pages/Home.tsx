@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ExternalLink, LayoutGrid } from 'lucide-react'
-import { useApps, useMeta } from '@/lib/queries'
+import { useApps, useMeta, useQuota } from '@/lib/queries'
 import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl, isRunning } from '@/lib/apps'
 import { bytes } from '@/lib/format'
@@ -13,6 +13,7 @@ import { Software } from './Updates'
 
 // the charts library loads only where a chart shows
 const Traffic = lazy(() => import('./SystemCharts').then((m) => ({ default: m.BandwidthChart })))
+const Load = lazy(() => import('./SystemCharts').then((m) => ({ default: m.HistoryCharts })))
 
 function Chip({ to, tone, children }: { to: string; tone: 'danger' | 'info' | 'warn'; children: React.ReactNode }) {
   const tones = { danger: 'border-danger/40 bg-danger/10', info: 'border-info/40 bg-info/10', warn: 'border-warn/40 bg-warn/10' }
@@ -59,7 +60,48 @@ function OpenApps() {
   )
 }
 
+/** Another user's home: their apps and torrents, their quota, and the server's load as the old swizzin panel showed it. */
+function UserHome() {
+  const meta = useMeta()
+  const a = useAttention()
+  const quota = useQuota()
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">{meta.data ? `Hello, ${meta.data.user}` : 'Hello'}</h1>
+        <p className="mt-1 text-sm text-muted">
+          {a.loaded ? (a.installed ? `${a.running} of your ${a.installed} apps are running.` : 'No app runs under your name yet: ask the admin.') : ''}
+        </p>
+      </div>
+      {a.failed.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {a.failed.map((f) => (
+            <Chip key={f.id} to="/apps?show=stopped" tone="danger">
+              <span className="size-2 rounded-full bg-danger" /> {f.name} failed
+            </Chip>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+        {quota.data?.available && <Storage />}
+        <Resources />
+        <DownloadsSummary />
+      </div>
+      <Suspense fallback={<Card className="h-80">{null}</Card>}>
+        <Load />
+      </Suspense>
+      <OpenApps />
+    </div>
+  )
+}
+
 export function Home() {
+  const meta = useMeta()
+  if (meta.data && !meta.data.admin) return <UserHome />
+  return <AdminHome />
+}
+
+function AdminHome() {
   const [params] = useSearchParams()
   const mode = params.get('mode')
   const meta = useMeta()

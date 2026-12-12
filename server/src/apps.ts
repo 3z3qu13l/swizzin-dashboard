@@ -48,6 +48,11 @@ export interface CatalogApp {
   /** managed with box over SSH only (nginx, quota, swizdash): never installed or removed from the page */
   core?: boolean
   /**
+   * a web page without a service that shows each user their own (ruTorrent, a torrent client's directory listing):
+   * listed for every user. Other apps are listed for a user only through their own instance of a `name@` unit.
+   */
+  perUser?: boolean
+  /**
    * an entry without a swizzin script of its own (a torrent client's directory listing): installed when
    * every one of these /install/.<id>.lock exists, instead of its own; list the app whose script writes
    * its nginx location (ruTorrent for /rtorrent.downloads). Keep it `core`. Entries that share
@@ -88,8 +93,8 @@ export async function installedIds(): Promise<Set<string>> {
   return out
 }
 
-/** one systemctl call for every unit of the installed apps */
-async function unitStates(apps: CatalogApp[]): Promise<Map<string, UnitState>> {
+/** one systemctl call for every unit of the installed apps; `user`: also that user's instances */
+async function unitStates(apps: CatalogApp[], user: string | null): Promise<Map<string, UnitState>> {
   const loaded = await run('systemctl', ['list-units', '--all', '--plain', '--no-legend', '--type=service'])
   const loadedNames = loaded.stdout
     .split('\n')
@@ -100,6 +105,7 @@ async function unitStates(apps: CatalogApp[]): Promise<Map<string, UnitState>> {
     for (const u of app.units) {
       if (u.endsWith('@')) {
         if (config.master) wanted.add(`${u}${config.master}.service`)
+        if (user) wanted.add(`${u}${user}.service`)
         for (const n of loadedNames) if (n.startsWith(u) && n.endsWith('.service')) wanted.add(n)
       } else {
         wanted.add(`${u}.service`)
@@ -111,16 +117,18 @@ async function unitStates(apps: CatalogApp[]): Promise<Map<string, UnitState>> {
   return parseSystemctlShow(show.stdout)
 }
 
-function unitsOf(app: CatalogApp, states: Map<string, UnitState>): UnitState[] {
+/** `user`: only that user's own instances, enabled or running */
+function unitsOf(app: CatalogApp, states: Map<string, UnitState>, user: string | null): UnitState[] {
   const out: UnitState[] = []
   for (const u of app.units) {
     if (u.endsWith('@')) {
       for (const [name, s] of states) {
         if (!name.startsWith(u)) continue
+        const live = s.enabled === 'enabled' || s.active !== 'inactive'
         // a template instance counts once it is enabled or running
-        if (s.enabled === 'enabled' || s.active !== 'inactive' || s.user === config.master) out.push(s)
+        if (user ? s.user === user && live : live || s.user === config.master) out.push(s)
       }
-    } else {
+    } else if (!user) {
       const s = states.get(u)
       if (s) out.push(s)
     }
@@ -237,14 +245,18 @@ export const boxScripts = cached(10 * 60_000, async () => {
 const versionCache = new Map<string, string | null>()
 const noStop = new Set(['nginx', 'swizdash'])
 
-export async function listApps(): Promise<AppRow[]> {
+/** Every catalog app for the admin. For another swizzin user (`user`), only the installed apps that run as them, and the perUser pages. */
+export async function listApps(user: string | null = null): Promise<AppRow[]> {
   const [installed, scripts] = await Promise.all([installedIds(), boxScripts()])
   const apps = catalog.apps
-  const states = await unitStates(apps.filter((a) => installed.has(a.id)))
-  return Promise.all(
+  const states = await unitStates(
+    apps.filter((a) => installed.has(a.id)),
+    user,
+  )
+  const rows = await Promise.all(
     apps.map(async (app) => {
       const isInstalled = installed.has(app.id)
-      const units = isInstalled ? unitsOf(app, states) : []
+      const units = isInstalled ? unitsOf(app, states, user) : []
       const hasInstall = scripts.install.has(app.id)
       const hasRemove = scripts.remove.has(app.id)
       // the probe answers on a later refresh, the last known version shows meanwhile.
@@ -285,6 +297,24 @@ export async function listApps(): Promise<AppRow[]> {
       } satisfies AppRow
     }),
   )
+  if (!user) return rows
+  const own = new Set(rows.filter((r) => r.units.length > 0).map((r) => r.id))
+  // a perUser page needs the user's own instance of each app it requires that runs one per user (rtorrent-files: none, deluge-files: deluge)
+  const mine = (id: string) =>
+    !!byId.get(id)?.perUser && (byId.get(id)?.requires ?? []).every((r) => own.has(r) || !byId.get(r)?.units.some((u) => u.endsWith('@')))
+  // what the admin alone may see or do is left out
+  return rows
+    .filter((r) => r.installed && (own.has(r.id) || mine(r.id)))
+    .map((r) => ({
+      ...r,
+      port: null,
+      canInstall: false,
+      canRemove: false,
+      hasScripts: { install: false, remove: false },
+      note: null,
+      usedBy: [],
+      backup: false,
+    }))
 }
 
 /** after a start or an install: probe again instead of waiting for the caches to expire */

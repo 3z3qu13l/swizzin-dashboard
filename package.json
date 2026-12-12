@@ -1,6 +1,9 @@
 {
   "name": "swizdash",
   "version": "0.1.26",
+  "features": [
+    "users"
+  ],
   "private": true,
   "description": "A dashboard for swizzin seedboxes",
   "license": "GPL-3.0-or-later",

@@ -28,6 +28,8 @@ export const config = {
   /** install and removal logs, written by the root helper only */
   jobsDir: process.env.SWIZDASH_JOBS ?? '/var/log/swizdash/jobs',
   helper: process.env.SWIZDASH_HELPER ?? '/usr/local/sbin/swizdash-helper',
+  /** the accounts: a swizzin user has its home in /home/<name> */
+  passwd: process.env.SWIZDASH_PASSWD ?? '/etc/passwd',
   /** the swizzin master, set by the systemd unit */
   master: process.env.SWIZDASH_MASTER ?? '',
   /** shared secret nginx adds to every request (file in SWIZDASH_TOKEN_FILE), other local processes do not know it */

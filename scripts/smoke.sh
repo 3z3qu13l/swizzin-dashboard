@@ -63,6 +63,8 @@ result "swizdash lists itself as running" bash -c "$(declare -f as_master); mast
 
 result "the helper refuses a unit outside the catalog" bash -c '! sudo -u swizdash sudo -n /usr/local/sbin/swizdash-helper service stop ssh'
 result "the helper refuses to stop nginx" bash -c '! sudo -u swizdash sudo -n /usr/local/sbin/swizdash-helper service stop nginx'
+result "the helper refuses another user's service" bash -c "! sudo -u swizdash sudo -n /usr/local/sbin/swizdash-helper user ${master} service restart rtorrent@nosuchuser"
+result "the helper refuses an unknown user" bash -c '! sudo -u swizdash sudo -n /usr/local/sbin/swizdash-helper user nosuchuser quota'
 result "swizdash cannot run anything else as root" bash -c '! sudo -u swizdash sudo -n /bin/true'
 
 echo

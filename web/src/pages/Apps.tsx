@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { Badge, Segmented } from '@/components/ui'
 import { RunningJob } from '@/components/RunningJob'
-import { useAppUpdates, useApps } from '@/lib/queries'
+import { useAdmin, useAppUpdates, useApps } from '@/lib/queries'
 import { isRunning, listedApps } from '@/lib/apps'
 import { AppControl } from './AppControl'
 import { AppUpdates } from './AppUpdates'
@@ -14,8 +14,10 @@ type Show = (typeof shows)[number]
 /** every app in one list: installed ones to control, updates, and the ones box can install */
 export function Apps() {
   const [params, setParams] = useSearchParams()
+  const admin = useAdmin()
   const p = params.get('show')
-  const show: Show = shows.includes(p as Show) ? (p as Show) : 'installed'
+  // updates and installs are the admin's
+  const show: Show = shows.includes(p as Show) && (admin || (p !== 'updates' && p !== 'available')) ? (p as Show) : 'installed'
   const apps = useApps()
   const updates = useAppUpdates()
   const n = useMemo(() => {
@@ -46,7 +48,9 @@ export function Apps() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Apps</h1>
-        <p className="mt-1 text-sm text-muted">Start, stop, open, install and update what runs on this server.</p>
+        <p className="mt-1 text-sm text-muted">
+          {admin ? 'Start, stop, open, install and update what runs on this server.' : 'Start, stop and open the apps that run under your name.'}
+        </p>
       </div>
       <Segmented
         value={show}
@@ -56,8 +60,12 @@ export function Apps() {
           { value: 'installed', label: label('installed', 'Installed') },
           { value: 'running', label: label('running', 'Running') },
           { value: 'stopped', label: label('stopped', 'Stopped', 'amber') },
-          { value: 'updates', label: label('updates', 'Updates', 'blue') },
-          { value: 'available', label: label('available', 'Available') },
+          ...(admin
+            ? [
+                { value: 'updates' as const, label: label('updates', 'Updates', 'blue') },
+                { value: 'available' as const, label: label('available', 'Available') },
+              ]
+            : []),
         ]}
       />
       <RunningJob />

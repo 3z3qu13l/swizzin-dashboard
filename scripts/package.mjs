@@ -22,7 +22,7 @@ cpSync(join(root, 'server', 'src'), join(stage, 'server'), { recursive: true })
 cpSync(join(root, 'catalog'), join(stage, 'catalog'), { recursive: true })
 cpSync(join(root, 'helper'), join(stage, 'helper'), { recursive: true })
 for (const f of ['LICENSE', 'README.md', 'CHANGELOG.md']) if (existsSync(join(root, f))) cpSync(join(root, f), join(stage, f))
-writeFileSync(join(stage, 'package.json'), `${JSON.stringify({ name: pkg.name, version: pkg.version, type: 'module', private: true }, null, 2)}\n`)
+writeFileSync(join(stage, 'package.json'), `${JSON.stringify({ name: pkg.name, version: pkg.version, type: 'module', private: true, features: pkg.features }, null, 2)}\n`)
 
 // Reproducible: same sources, same bytes, so the checksum swizzin pins can be checked against a local build.
 // Needs GNU tar (`gtar` on macOS); the Release workflow runs on Linux, where it is `tar`.
