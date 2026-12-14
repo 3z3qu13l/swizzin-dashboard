@@ -115,8 +115,7 @@
       "web": "/calibreweb/",
       "paths": {
         "install": "/opt/calibreweb"
-      },
-      "interactive": true
+      }
     },
     {
       "id": "decluttarr",
