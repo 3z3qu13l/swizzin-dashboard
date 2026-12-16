@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.31
 
 - Decluttarr, Dispatcharr, Maintainerr, Ombi, Prowlarr, Seerr, Sonarr, Superstation and transfer.sh get a Remove button: their removal only asks whether to delete the app's data, and without a terminal it keeps it. Organizr loses its Remove button: swizzin now asks before deleting its database, and without a terminal removes nothing (3z3qu13l/swizzin#324).
 - calibre-web gets an Install button: its install no longer needs a terminal. Its only question, whether to install Calibre when neither Calibre nor a library exists, takes its default (yes) without one, and swizzin's `CALIBREWEB_INSTALL_CALIBRE` answers it (3z3qu13l/swizzin#369).
