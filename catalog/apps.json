@@ -131,8 +131,7 @@
       },
       "version": {
         "file": "/opt/decluttarr/current/VERSION"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "deluge",
@@ -197,8 +196,7 @@
       },
       "latest": {
         "github": "Dispatcharr/Dispatcharr"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "duckdns",
@@ -492,8 +490,7 @@
       },
       "latest": {
         "github": "maintainerr/Maintainerr"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "medusa",
@@ -684,8 +681,7 @@
       },
       "latest": {
         "github": "Ombi-app/Ombi"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "organizr",
@@ -696,7 +692,8 @@
       "web": "/organizr/",
       "paths": {
         "install": "/srv/organizr"
-      }
+      },
+      "removeInteractive": true
     },
     {
       "id": "plex",
@@ -739,8 +736,7 @@
       "version": {
         "arr": "/home/{user}/.config/Prowlarr/config.xml",
         "api": "v1"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "qbittorrent",
@@ -994,8 +990,7 @@
       },
       "latest": {
         "github": "seerr-team/seerr"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "shellinabox",
@@ -1074,8 +1069,7 @@
       "version": {
         "arr": "/home/{user}/.config/Sonarr/config.xml",
         "api": "v3"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "sportarr",
@@ -1123,8 +1117,7 @@
       },
       "latest": {
         "github": "austin-72/superstation-iptv"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "swizdash",
@@ -1220,8 +1213,7 @@
       },
       "latest": {
         "github": "dutchcoders/transfer.sh"
-      },
-      "removeInteractive": true
+      }
     },
     {
       "id": "transmission",
