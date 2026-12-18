@@ -144,7 +144,7 @@ async function portOf(app: CatalogApp): Promise<number | null> {
   if (direct) return Number(direct[1])
   if (conf && /\$remote_user\.(\w+)/.test(conf) && config.master) {
     const name = /\$remote_user\.(\w+)/.exec(conf)![1]
-    const up = await readText(`/etc/nginx/conf.d/${config.master}.${name}.conf`)
+    const up = await readText(`/etc/nginx/conf.d/swizzin-${config.master}.${name}.conf`)
     const m = up && /server\s+(?:127\.0\.0\.1|localhost):(\d+)/.exec(up)
     if (m) return Number(m[1])
   }
