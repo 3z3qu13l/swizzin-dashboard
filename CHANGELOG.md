@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Port column of Deluge, Flood, qBittorrent, qui, autobrr and Transmission reads the master's upstream file under its new name, `/etc/nginx/conf.d/swizzin-<master>.<app>.conf` (3z3qu13l/swizzin#393): with the old name it showed "—" once swizzin renamed the file.
+
 ## 0.1.31
 
 - Decluttarr, Dispatcharr, Maintainerr, Ombi, Prowlarr, Seerr, Sonarr, Superstation and transfer.sh get a Remove button: their removal only asks whether to delete the app's data, and without a terminal it keeps it. Organizr loses its Remove button: swizzin now asks before deleting its database, and without a terminal removes nothing (3z3qu13l/swizzin#324).
