@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.32
 
 - The Port column of Deluge, Flood, qBittorrent, qui, autobrr and Transmission reads the master's upstream file under its new name, `/etc/nginx/conf.d/swizzin-<master>.<app>.conf` (3z3qu13l/swizzin#393): with the old name it showed "—" once swizzin renamed the file.
+- Dependencies: lucide-react 1.92.0, react-router 8.5.4, vite 8.4.4, oxlint 1.98.0, prettier 3.10.3, @types/react 19.3.4, @types/node 26.6.12.
 
 ## 0.1.31
 
