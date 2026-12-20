@@ -8,20 +8,42 @@ import { usePaged } from '@/lib/hooks'
 import { cn } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
 import { AppIcon } from '@/components/AppIcon'
-import { Badge, Board, Button, Card, CardHead, CopyButton, Dialog, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
+import { Badge, Board, Button, Card, CardHead, ConfirmActions, CopyButton, Dialog, Empty, ErrorNote, Pager, SearchInput, Spinner } from '@/components/ui'
 import { JobConfirm } from '@/components/JobConfirm'
 import { JobDialog } from '@/components/JobDialog'
 import { statusLabel, statusTone } from '@/lib/status'
 
 type ControlFilter = 'installed' | 'running' | 'stopped'
 
-function useServiceAction(id: string) {
+type ServiceAction = { action: 'start' | 'stop' | 'restart'; unit?: string }
+
+/** Starts at once; stop and restart are asked first: they cut the app off for whoever uses it, a remote access included. */
+function useServiceAction(app: AppRow) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (v: { action: 'start' | 'stop' | 'restart'; unit?: string }) => post(`/api/apps/${id}/service`, v),
+  const svc = useMutation({
+    mutationFn: (v: ServiceAction) => post(`/api/apps/${app.id}/service`, v),
     onSettled: () => qc.invalidateQueries({ queryKey: ['apps'] }),
   })
+  const [ask, setAsk] = useState<ServiceAction | null>(null)
+  const run = (v: ServiceAction) => (v.action === 'start' ? svc.mutate(v) : setAsk(v))
+  const verb = ask?.action === 'stop' ? 'Stop' : 'Restart'
+  const dialog = (
+    <Dialog
+      open={!!ask}
+      onOpenChange={(o) => !o && setAsk(null)}
+      title={`${verb} ${ask?.unit ?? app.name}?`}
+      description={
+        ask?.action === 'stop'
+          ? 'It stays stopped until it is started again: whoever uses it, through its page or as an access to the server, is cut off.'
+          : 'It is down while it starts again: whoever uses it is cut off for that time.'
+      }
+    >
+      <ConfirmActions error={null} busy={false} label={verb} onCancel={() => setAsk(null)} onConfirm={() => (ask && svc.mutate(ask), setAsk(null))} />
+    </Dialog>
+  )
+  return { svc, run, dialog }
 }
+type Service = ReturnType<typeof useServiceAction>
 
 /** The last lines of a unit's journal, to see why it stopped without SSH. */
 function JournalDialog({ app, unit, onClose }: { app: AppRow; unit: string | null; onClose: () => void }) {
@@ -71,7 +93,8 @@ function JournalDialog({ app, unit, onClose }: { app: AppRow; unit: string | nul
 const pathLabels: Record<string, string> = { config: 'Configuration', data: 'Data', log: 'Logs', install: 'Program' }
 
 /** an app's services, files and access; `narrow` stacks them, for a Mosaïque column */
-function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<typeof useServiceAction>; onRemove: (() => void) | null; narrow?: boolean }) {
+function Details({ app, service, onRemove, narrow }: { app: AppRow; service: Service; onRemove: (() => void) | null; narrow?: boolean }) {
+  const { svc, run } = service
   // files and API keys are the admin's: another user only gets the services and the address
   const admin = useAdmin()
   const info = useQuery({ queryKey: ['appinfo', app.id], queryFn: () => get<AppInfo>(`/api/apps/${app.id}/info`), enabled: admin })
@@ -101,7 +124,7 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
                     variant="ghost"
                     aria-label={`${running ? 'Stop' : 'Start'} ${u.unit}`}
                     title={`${running ? 'Stop' : 'Start'} ${u.unit}`}
-                    onClick={() => svc.mutate({ action: running ? 'stop' : 'start', unit: u.unit })}
+                    onClick={() => run({ action: running ? 'stop' : 'start', unit: u.unit })}
                     disabled={svc.isPending || (running && !app.canStop)}
                   >
                     {running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
@@ -111,7 +134,6 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
             })}
           </ul>
         )}
-        {svc.error && <p className="mt-2 text-xs text-danger">{svc.error.message}</p>}
       </div>
       {admin && (
         <div>
@@ -186,7 +208,8 @@ function Details({ app, svc, onRemove, narrow }: { app: AppRow; svc: ReturnType<
 }
 
 /** start or stop, restart, and open in a new tab */
-function Actions({ app, svc }: { app: AppRow; svc: ReturnType<typeof useServiceAction> }) {
+function Actions({ app, service }: { app: AppRow; service: Service }) {
+  const { svc, run } = service
   const url = appUrl(app)
   const running = isRunning(app)
   return (
@@ -198,10 +221,11 @@ function Actions({ app, svc }: { app: AppRow; svc: ReturnType<typeof useServiceA
               variant="ghost"
               size="icon"
               busy={svc.isPending && svc.variables?.action !== 'restart'}
+              disabled={svc.isPending}
               aria-label={running ? `Stop ${app.name}` : `Start ${app.name}`}
               title={running ? 'Stop' : 'Start'}
               className={running ? 'hover:text-danger' : 'hover:text-accent'}
-              onClick={() => svc.mutate({ action: running ? 'stop' : 'start' })}
+              onClick={() => run({ action: running ? 'stop' : 'start' })}
             >
               {!(svc.isPending && svc.variables?.action !== 'restart') && (running ? <Square className="size-4" /> : <Play className="size-4" />)}
             </Button>
@@ -210,9 +234,10 @@ function Actions({ app, svc }: { app: AppRow; svc: ReturnType<typeof useServiceA
             variant="ghost"
             size="icon"
             busy={svc.isPending && svc.variables?.action === 'restart'}
+            disabled={svc.isPending}
             aria-label={`Restart ${app.name}`}
             title="Restart"
-            onClick={() => svc.mutate({ action: 'restart' })}
+            onClick={() => run({ action: 'restart' })}
           >
             {!(svc.isPending && svc.variables?.action === 'restart') && <RotateCw className="size-4" />}
           </Button>
@@ -248,7 +273,8 @@ function Item({
   onToggle: () => void
   onRemove: (() => void) | null
 }) {
-  const svc = useServiceAction(app.id)
+  const service = useServiceAction(app)
+  const { svc } = service
   return (
     <li className="border-t border-line first:border-t-0">
       <div className="flex items-center gap-2 py-2 pr-3 pl-2">
@@ -267,10 +293,11 @@ function Item({
           </Badge>
         )}
         {!isRunning(app) && <Badge tone={statusTone[app.status]}>{statusLabel[app.status]}</Badge>}
-        <Actions app={app} svc={svc} />
+        <Actions app={app} service={service} />
+        {service.dialog}
       </div>
       {svc.error && <p className="px-3 pb-2 text-right text-xs text-danger">{svc.error.message}</p>}
-      {open && <Details app={app} svc={svc} onRemove={onRemove} narrow />}
+      {open && <Details app={app} service={service} onRemove={onRemove} narrow />}
     </li>
   )
 }
@@ -288,7 +315,8 @@ function Row({
   onToggle: () => void
   onRemove: (() => void) | null
 }) {
-  const svc = useServiceAction(app.id)
+  const service = useServiceAction(app)
+  const { svc } = service
   return (
     <Fragment>
       <tr className={cn('border-t border-line', open && 'bg-surface-2/40')}>
@@ -327,14 +355,15 @@ function Row({
         </td>
         <td className="hidden px-3 font-mono text-xs text-muted lg:table-cell">{app.port ?? '—'}</td>
         <td className="pr-4">
-          <Actions app={app} svc={svc} />
+          <Actions app={app} service={service} />
+          {service.dialog}
           {svc.error && <p className="mt-1 text-right text-xs text-danger">{svc.error.message}</p>}
         </td>
       </tr>
       {open && (
         <tr>
           <td colSpan={6} className="p-0">
-            <Details app={app} svc={svc} onRemove={onRemove} />
+            <Details app={app} service={service} onRemove={onRemove} />
           </td>
         </tr>
       )}

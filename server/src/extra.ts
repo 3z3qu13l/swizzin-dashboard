@@ -5,7 +5,7 @@ import { lstat, open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { config } from './config.ts'
 import { defaultIface } from './system.ts'
-import { cached, keyed, readText, run, swizzinDir, swizzinGit } from './util.ts'
+import { cached, inContainer, keyed, readText, run, swizzinDir, swizzinGit } from './util.ts'
 import { appVersion, boxScripts, catalog, installedIds, type CatalogApp } from './apps.ts'
 import {
   compareVersions,
@@ -320,9 +320,6 @@ async function readCount(path: string): Promise<number | null> {
   return t && /^\d+$/.test(t) ? Number(t) : null
 }
 
-// lxcfs shows a container its own CPUs as online but leaves the host's as present
-const inContainer = cached(3600_000, async () => (await run('systemd-detect-virt', ['--container'])).ok)
-
 /** world-readable sysfs and procfs, no root needed. null: the machine does not report it. */
 export async function cpuHealth() {
   const online = parseCpuList((await readText(`${cpuDir}/online`)) ?? '')
@@ -348,6 +345,7 @@ export async function cpuHealth() {
     controllers.map(async (mc) => ({ ce: (await readCount(`${edacDir}/${mc}/ce_count`)) ?? 0, ue: (await readCount(`${edacDir}/${mc}/ue_count`)) ?? 0 })),
   )
   return {
+    // lxcfs shows a container its own CPUs as online but leaves the host's as present
     cpus: present.length && !(await inContainer()) ? { online: online.length, present: present.length, ...off } : null,
     throttle: throttleTotals(cpus),
     microcode: parseMicrocode((await readText('/proc/cpuinfo')) ?? ''),

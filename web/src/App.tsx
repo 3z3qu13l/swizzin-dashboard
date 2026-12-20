@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
-import { Spinner } from './components/ui'
+import { ErrorNote, Spinner } from './components/ui'
 import { useMeta } from './lib/queries'
 import { Apps } from './pages/Apps'
 import { Home } from './pages/Home'
@@ -27,16 +27,24 @@ export function App() {
   return (
     <BrowserRouter>
       <Shell>
-        <Suspense fallback={<Spinner />}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/system" element={adminOnly(<SystemDashboard />)} />
-            <Route path="/apps" element={<Apps />} />
-            <Route path="/updates" element={adminOnly(<UpdatesPage />)} />
-            <Route path="/downloads" element={<Downloads />} />
-            <Route path="*" element={notFound} />
-          </Routes>
-        </Suspense>
+        {/* without it no page knows who is signed in: their queries stay off, so the reason shows here, not as empty cards */}
+        {meta.error && !meta.data ? (
+          <div className="py-20 text-center">
+            <h1 className="text-2xl font-bold">The dashboard could not start</h1>
+            <ErrorNote error={meta.error} />
+          </div>
+        ) : (
+          <Suspense fallback={<Spinner />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/system" element={adminOnly(<SystemDashboard />)} />
+              <Route path="/apps" element={<Apps />} />
+              <Route path="/updates" element={adminOnly(<UpdatesPage />)} />
+              <Route path="/downloads" element={<Downloads />} />
+              <Route path="*" element={notFound} />
+            </Routes>
+          </Suspense>
+        )}
       </Shell>
     </BrowserRouter>
   )

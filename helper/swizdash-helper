@@ -183,12 +183,6 @@ cmd_appinfo() {
             version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | jq -r '.version // empty' 2> /dev/null)
         fi
     fi
-    # probes of programs in the owner's home run as the owner, not as root
-    local probe output=""
-    probe=$(app_field "$app" '.version.cmd')
-    if [[ $probe == *'{user}'* ]]; then
-        output=$(timeout 10 setpriv --reuid="$user" --regid="$(id -g -- "$user")" --init-groups --reset-env -- /bin/sh -c "${probe//\{user\}/$user}" 2>&1 | head -c 2000)
-    fi
     # a checkout belongs to another user: git runs as its owner, so the owner's .git/config
     # only steers the owner's own git (no safe.directory=* for another user)
     local checkout owner gid
@@ -200,8 +194,8 @@ cmd_appinfo() {
         fi
     fi
     # the key goes through the environment, readable by root only, not the arguments
-    KEY=$key jq -nc --argjson paths "$paths" --arg version "$version" --arg output "$output" \
-        '{paths: $paths, apikey: (if env.KEY == "" then null else env.KEY end), version: (if $version == "" then null else $version end), versionOutput: (if $output == "" then null else $output end)}'
+    KEY=$key jq -nc --argjson paths "$paths" --arg version "$version" \
+        '{paths: $paths, apikey: (if env.KEY == "" then null else env.KEY end), version: (if $version == "" then null else $version end)}'
 }
 
 backups_dir=/var/backups/swizdash

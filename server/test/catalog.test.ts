@@ -59,6 +59,10 @@ test('paths are absolute, {user} is the only placeholder', () => {
   }
 })
 
+test('a version command has no {user}: swizdash runs it as itself, nothing replaces it', () => {
+  for (const a of catalog.apps) if (a.version?.cmd) assert.ok(!a.version.cmd.includes('{user}'), a.id)
+})
+
 test('a perUser entry is a web page without a service of its own', () => {
   for (const a of catalog.apps) {
     if (!a.perUser) continue

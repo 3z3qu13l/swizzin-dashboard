@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import {
   ChevronDown,
@@ -26,6 +26,20 @@ import { useLayout } from '@/lib/layout'
 import { StatusDot } from './ui'
 import { ThemePicker } from './ThemePicker'
 
+/** Whether a media query matches, kept up to date. */
+function useMedia(query: string) {
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const q = window.matchMedia(query)
+      q.addEventListener('change', cb)
+      return () => q.removeEventListener('change', cb)
+    },
+    [query],
+  )
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches)
+}
+
+/** Mounted only where it shows: it polls the server every 2 s. */
 function LiveStrip() {
   const { live, trail } = useLive()
   const c = useThemeColors()
@@ -35,7 +49,7 @@ function LiveStrip() {
     { icon: Network, label: 'Network', value: live ? `↓ ${rate(live.net.rx)}` : '—', color: c.accent, values: trail.map((t) => t.net.rx) },
   ]
   return (
-    <div className="hidden items-center gap-5 lg:flex" aria-label="Live usage">
+    <div className="flex items-center gap-5" aria-label="Live usage">
       {items.map((i) => (
         <div key={i.label} className="flex items-center gap-2.5" title={i.label}>
           <i.icon className="size-4 text-muted" aria-hidden />
@@ -190,14 +204,8 @@ function SearchBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
   )
 }
 
-// Tailwind's lg breakpoint: from there the menu is a sidebar, below it a drawer
+// Tailwind's lg breakpoint: from there the menu is a sidebar, below it a drawer, and the header has room for the live usage
 const wideQuery = '(min-width: 64rem)'
-const subscribeWide = (cb: () => void) => {
-  const q = window.matchMedia(wideQuery)
-  q.addEventListener('change', cb)
-  return () => q.removeEventListener('change', cb)
-}
-const isWide = () => window.matchMedia(wideQuery).matches
 
 /** the menu's pages, with a count of what needs a look; System and Updates are the admin's */
 function usePages() {
@@ -250,7 +258,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const search = <SearchBox q={q} setQ={setQ} />
   // Atelier's drawer, below the lg width
   const [nav, setNav] = useState(false)
-  const wide = useSyncExternalStore(subscribeWide, isWide)
+  const wide = useMedia(wideQuery)
   const drawer = !mosaique && nav && !wide
   const { pathname } = useLocation()
   // a wider window, another page (the browser's Back button too) or another layout closes the drawer
@@ -289,7 +297,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
             {search}
             <div className="ml-auto flex items-center gap-4">
-              <LiveStrip />
+              {wide && <LiveStrip />}
               {picker}
             </div>
           </header>
@@ -304,6 +312,8 @@ export function Shell({ children }: { children: ReactNode }) {
 function TopBar({ picker, search }: { picker: ReactNode; search: ReactNode }) {
   const pages = usePages()
   const meta = useMeta()
+  // Tailwind's 2xl breakpoint
+  const live = useMedia('(min-width: 96rem)')
   const link = ({ isActive }: { isActive: boolean }) =>
     cn(
       'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -331,9 +341,7 @@ function TopBar({ picker, search }: { picker: ReactNode; search: ReactNode }) {
         ))}
       </nav>
       <div className="order-last w-full md:order-none md:w-56 md:shrink xl:w-64">{search}</div>
-      <span className="hidden 2xl:contents">
-        <LiveStrip />
-      </span>
+      {live && <LiveStrip />}
       {picker}
     </header>
   )
