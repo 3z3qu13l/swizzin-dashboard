@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI tests Node 24, the oldest a server may keep, as well as 26. The release pins its Node version and prints it with the tar and gzip versions, so a checksum can be rebuilt with the same tools; it refuses a tag whose commit is not on `main` or whose version differs from `package.json` or `web/package.json`, and attests the archive's build provenance. Checkouts keep no token, `npm run package` works in a path with a space, and the README no longer promises an upgrade from the page (#100).
 - Disk health shows a software RAID array that could not be assembled (`inactive` in `/proc/mdstat`, no level), in red, with the disks found: it was left out, and a server whose only array was down said it had no RAID. An array in `(read-only)` or `(auto-read-only)` is shown too. An Intel RST (IMSM) or DDF container, inactive by design, is left out: its arrays are listed on their own.
 - Stop and Restart, of an app or of one of its services, ask first: one click could cut the access through Tailscale or Shell In A Box, or stop a torrent client for every user. Start still runs at once. A failed action shows its error once, not twice when the details are open.
 - When the page has loaded but `/api/meta` fails (a server error, or the server restarting), the page shows the server's answer instead of empty cards and endless spinners. Without the user name from nginx nothing loads at all: the browser shows the server's own message, "run box update", as before.

@@ -16,17 +16,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, so the tag's commit can be found on main
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # Exact, so a rebuild of the archive can use the same Node (README, "Release")
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: The tag is on main and matches package.json and web/package.json
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::${GITHUB_REF_NAME} is not on main"; exit 1; }
+          for f in package.json web/package.json; do
+            v=$(node -p "require('./$f').version")
+            test "${GITHUB_REF_NAME}" = "v$v" || { echo "::error::${GITHUB_REF_NAME} does not match $f ($v)"; exit 1; }
+          done
+      - name: Toolchain
+        run: |
+          node -v
+          tar --version | head -1
+          gzip --version | head -1
       # The only install script in the lockfile is fsevents', which is macOS only
       - run: npm ci --prefix web --ignore-scripts
       - run: npm run check
       - run: npm test
-      - name: The tag matches package.json
-        run: test "${GITHUB_REF_NAME}" = "v$(node -p 'require("./package.json").version')"
       - run: npm run build && npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -39,8 +52,11 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-26.04
+    # The attestation needs an OIDC token: asked here, where no npm code runs, not in the build job
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -48,6 +64,9 @@ jobs:
           path: dist
       - name: The archive was not damaged between the two jobs
         run: cd dist && sha256sum -c swizdash.tar.gz.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/swizdash.tar.gz
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
