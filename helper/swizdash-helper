@@ -364,7 +364,7 @@ cmd_smart() {
     mapfile -t disks < <(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}')
     for d in "${disks[@]}"; do
         # a smartctl still stuck on this disk from an earlier refresh: no second one
-        pgrep -xf "smartctl -j -H -A -i $d" > /dev/null && continue
+        pgrep -u root -xf "smartctl -j -H -A -i $d" > /dev/null && continue
         (
             out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
             [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: (.smart_status.passed // null), temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" > "${tmp}/${d//\//_}.part" 2> /dev/null &&
@@ -638,6 +638,11 @@ cmd_user() {
 
 cmd=${1:-}
 shift || true
+# What changes something is logged here, as root: the dashboard cannot rewrite it, and sudo does not log
+# this account (it polls). The arguments are the caller's: quoted, never trusted as text.
+if [[ $cmd =~ ^(service|backup|job|power)$ || ($cmd == user && ${2:-} == service) ]]; then
+    logger -t swizdash-helper -- "by ${SUDO_USER:-root}: ${cmd} $(printf '%q ' "$@")" || true
+fi
 case $cmd in
     service) cmd_service "$@" ;;
     backup) cmd_backup "$@" ;;
