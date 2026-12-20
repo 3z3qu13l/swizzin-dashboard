@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import {
   ChevronDown,
@@ -157,42 +157,68 @@ function MasterBadge() {
   )
 }
 
-/** `q` lives in Shell: a layout switch replaces the header, and the text typed must stay */
+/**
+ * `q` lives in Shell: a layout switch replaces the header, and the text typed must stay.
+ * The ARIA combobox pattern: focus stays in the field, Up and Down move the selection, Enter opens it.
+ */
 function SearchBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
   const apps = useApps()
+  const id = useId()
+  const [active, setActive] = useState(0)
   // only apps with an address: one without would be a link that does nothing
   const hits = q.trim()
     ? listedApps(apps.data?.apps ?? [])
         .filter((a) => appUrl(a) && a.name.toLowerCase().includes(q.trim().toLowerCase()))
         .slice(0, 6)
     : []
+  const sel = Math.min(active, hits.length - 1)
+  const open = (i: number) => {
+    const u = hits[i] && appUrl(hits[i])
+    if (u) window.open(u, '_blank', 'noreferrer')
+  }
   return (
     <div className="relative w-full max-w-sm min-w-0">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
       <input
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => (setQ(e.target.value), setActive(0))}
         onKeyDown={(e) => {
+          // an input method uses Enter and the arrows to pick its own candidates
+          if (e.nativeEvent.isComposing) return
           if (e.key === 'Escape') setQ('')
-          if (e.key === 'Enter' && hits[0]) {
-            const u = appUrl(hits[0])
-            if (u) window.open(u, '_blank', 'noreferrer')
+          if (e.key === 'Enter') open(sel)
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+            e.preventDefault()
+            setActive((sel + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length)
           }
         }}
         placeholder="Open an app…"
         aria-label="Open an app"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={hits.length > 0}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={hits.length ? `${id}-${sel}` : undefined}
         className="h-9 w-full rounded-lg border border-line bg-surface-2/60 pr-3 pl-9 text-sm placeholder:text-muted focus:border-accent/60 focus:outline-none"
       />
       {hits.length > 0 && (
-        <ul className="absolute top-11 right-0 left-0 z-30 rounded-lg border border-line bg-surface p-1 shadow-xl">
-          {hits.map((a) => (
-            <li key={a.id}>
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          aria-label="Apps"
+          className="absolute top-11 right-0 left-0 z-30 rounded-lg border border-line bg-surface p-1 shadow-xl"
+        >
+          {hits.map((a, i) => (
+            <li key={a.id} id={`${id}-${i}`} role="option" aria-selected={i === sel}>
+              {/* the field keeps the keyboard focus: the link is for the mouse */}
               <a
                 href={appUrl(a) ?? undefined}
                 target="_blank"
                 rel="noreferrer"
+                tabIndex={-1}
                 onClick={() => setQ('')}
-                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-surface-2"
+                onMouseEnter={() => setActive(i)}
+                className={cn('flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm', i === sel && 'bg-surface-2')}
               >
                 <StatusDot status={a.status} />
                 <span className="flex-1">{a.name}</span>

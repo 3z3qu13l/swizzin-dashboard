@@ -12,6 +12,7 @@
 - Fewer root and systemctl processes: a service's journal is read at most once per user and unit every 2 s, however many requests ask for it, and the states of the services once every 2 s per user, however many pages they have open (both read again right after a start, stop or restart). Before, any signed-in user could start root processes as fast as they sent requests (#94).
 - An app's services start, stop or restart in parallel: one after the other, two slow ones could outlast nginx's timeout and show an error while the action went on, and a failure skipped the rest. A missing version is asked again once a minute, not on every refresh (#98).
 - Tests: the server's token, cross-site and JSON checks, the request size limit, paths that try to leave the public folder (sent as written), job ids, a user's request for another user's unit (refused before anything is looked up), and which instances each user sees; the test of `run`'s last-resort kill can now fail (#96).
+- The header search works with the keyboard: Up and Down move through the apps found, Enter opens the one selected, Escape clears the field, and a screen reader announces the list and the app selected (#102).
 
 ## 0.1.32
 
