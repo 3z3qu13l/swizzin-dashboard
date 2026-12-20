@@ -94,28 +94,32 @@ as_user() {
     setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- "$@"
 }
 
-# Owner of the nearest folder above a file that root does not own, root when there is
-# none. Folders are checked one by one, so a link that replaces one of them counts too.
-folder_owner() {
-    local d=${1%/*} o
-    while [[ -n $d ]]; do
-        o=$(stat -c %U -- "$d" 2> /dev/null) || return 1
+# The account a path is read as: the owner of its first element, from /, that root does not own; root when
+# all are root's. That account controls everything below it, and each stat only goes through root's
+# folders, so a link an account plants (on the path or above it) cannot make root pick someone else.
+# /home/znc/.znc is read as znc, /opt/lounge as lounge, never as root or the master.
+path_owner() {
+    local d="" x o
+    local -a parts
+    IFS=/ read -ra parts <<< "${1#/}"
+    for x in "${parts[@]}"; do
+        d+=/$x
+        o=$(stat -c %U -- "$d" 2> /dev/null) || break
         if [[ $o != root ]]; then
             echo "$o"
             return 0
         fi
-        d=${d%/*}
     done
     echo root
 }
 
-# Reads a file as its owner, the user in a home and the owner of its folder elsewhere:
+# Reads a file as its owner, the user in a home and path_owner elsewhere:
 # root following a link planted there could read anything. A FIFO or a slow disk
 # cannot hold the helper.
 read_file() {
     local u=$1 file=$2
     if [[ $file != /home/* ]]; then
-        u=$(folder_owner "$file") || return 0
+        u=$(path_owner "$file")
     fi
     timeout 3 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- head -c 262144 "$file" 2> /dev/null
 }
@@ -152,7 +156,7 @@ cmd_appinfo() {
     paths=$(jq -c 'to_entries' <<< "$paths" | jq -c '.[]' | while read -r entry; do
         p=$(jq -r .value <<< "$entry")
         if [[ $p == /home/* ]]; then
-            as_user "$user" test -e "$p" && e=true || e=false
+            o=$(path_owner "$p") && as_user "$o" test -e "$p" && e=true || e=false
         elif [[ -e $p ]]; then e=true; else e=false; fi
         jq -c --argjson e "$e" '{(.key): {path: .value, exists: $e}}' <<< "$entry"
     done | jq -sc 'add // {}')
@@ -202,7 +206,8 @@ backups_dir=/var/backups/swizdash
 
 # An app's catalog files to back up, one "<owner> <path>" per line: its config and data paths, for
 # the master or, for an app with a unit ending in @, for every swizzin user who has them.
-# A path is read as the owner of its folder: as the user under /home, else folder_owner.
+# A path is read as path_owner: never by root in a folder an account can write, and a folder in a
+# home that belongs to another account than the user (/home/znc) as that account.
 backup_paths() {
     local app=$1 u p users
     if jq -e --arg a "$app" '.apps[] | select(.id == $a) | .units // [] | map(endswith("@")) | any' "$catalog" > /dev/null; then
@@ -215,7 +220,7 @@ backup_paths() {
             while read -r p; do
                 p=${p//\{user\}/$u}
                 [[ -e $p || -L $p ]] || continue
-                if [[ $p == /home/* ]]; then echo "$u $p"; else echo "$(folder_owner "$p") $p"; fi
+                echo "$(path_owner "$p") $p"
             done
     done | sort -u -k2 | awk '{ for (i in seen) if (index($2, seen[i] "/") == 1) next; seen[NR] = $2; print }'
 }
@@ -223,7 +228,7 @@ backup_paths() {
 # Saves an app's settings before box removes it, one /var/backups/swizdash/<app>-<date>.<owner>.tar.gz
 # per account, root only. Run by the removal job: a failure stops the removal. The app is stopped first
 # (box remove stops it anyway), so its files hold still, and started again when the backup fails.
-# Each archive is written by tar running as the folder's owner, so root never walks a path a user
+# Each archive is written by tar running as the path's owner, so root never walks a path a user
 # controls; links are stored as links. Over 2 GiB, or without room to spare, nothing is removed.
 cmd_backup() {
     local app=${1:-} stamp owner list size free reserve file ok=1 u
@@ -591,7 +596,7 @@ cmd_downloads() {
     tmp=$(mktemp -d)
     # shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/users
-    export -f user_downloads read_file folder_owner listens_as curl_auth summarize _get_user_password
+    export -f user_downloads read_file path_owner listens_as curl_auth summarize _get_user_password
     export qbt_mark
     while read -r u; do
         [[ $u =~ ^[a-z_][a-z0-9_.-]*$ ]] || continue
