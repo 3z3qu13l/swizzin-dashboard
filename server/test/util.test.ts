@@ -68,7 +68,9 @@ test('keyed caches per key, and forget drops one key', async () => {
   assert.equal(await get('b'), 'b2')
 })
 
-test('run answers soon after the child exits, even when a grandchild keeps its stdout open', async () => {
+const noSh = process.platform === 'win32' && 'needs /bin/sh'
+
+test('run answers soon after the child exits, even when a grandchild keeps its stdout open', { skip: noSh }, async () => {
   const start = Date.now()
   const r = await run('/bin/sh', ['-c', 'sleep 5 & echo hi'])
   assert.ok(Date.now() - start < 4_500)
@@ -76,9 +78,12 @@ test('run answers soon after the child exits, even when a grandchild keeps its s
   assert.equal(r.stdout, 'hi\n')
 })
 
-test('run answers after its deadline when the child ignores the timeout', async () => {
+test('run answers after its deadline when the child ignores the timeout', { skip: noSh }, async () => {
   const start = Date.now()
   const r = await run('/bin/sh', ['-c', 'trap "" TERM; sleep 5'], 100)
-  assert.ok(Date.now() - start < 4_000)
+  const took = Date.now() - start
+  // the last-resort kill, 2 s after the timeout: a program that is missing or fails fast must not pass
+  assert.ok(took >= 2_000 && took < 4_000, `${took} ms`)
   assert.equal(r.ok, false)
+  assert.match(r.stderr, /did not end in time/)
 })

@@ -117,8 +117,21 @@ async function unitStates(apps: CatalogApp[], user: string | null): Promise<Map<
   return parseSystemctlShow(show.stdout)
 }
 
+/**
+ * Unit states per viewer ('' for the admin, else the user). Every open page polls /api/apps: a burst of requests,
+ * from one user or several tabs, shares one pair of systemctl calls. Forgotten after a service action.
+ */
+const statesOf = keyed(2_000, async (user: string) => {
+  const installed = await installedIds()
+  return unitStates(
+    catalog.apps.filter((a) => installed.has(a.id)),
+    user || null,
+  )
+})
+export const forgetStates = (user: string | null) => statesOf.forget(user ?? '')
+
 /** `user`: only that user's own instances, enabled or running */
-function unitsOf(app: CatalogApp, states: Map<string, UnitState>, user: string | null): UnitState[] {
+export function unitsOf(app: CatalogApp, states: Map<string, UnitState>, user: string | null): UnitState[] {
   const out: UnitState[] = []
   for (const u of app.units) {
     if (u.endsWith('@')) {
@@ -165,36 +178,40 @@ async function linkOf(app: CatalogApp): Promise<AppRow['link']> {
 }
 
 /** installed version, without root. *arr apps answer through the helper (appinfo). */
-export const appVersion = keyed(30 * 60_000, async (id: string): Promise<string | null> => {
-  const v = byId.get(id)?.version
-  if (!v) return null
-  if (v.dpkg) {
-    const r = await run('dpkg-query', ['-W', '-f=${Version}', v.dpkg])
-    return r.ok && r.stdout ? r.stdout.replace(/^\d+:/, '').replace(/[-+~].*$/, '') : null
-  }
-  if (v.cmd) {
-    const r = await sh(`${v.cmd} 2>&1`, 10_000)
-    return firstMatch(r.stdout, v.re)
-  }
-  if (v.git) {
-    // checkouts belong to other users: the helper runs git describe as the owner
-    const info = await appInfo(id)
-    return info.version?.trim().replace(/^v/, '') || null
-  }
-  if (v.json && v.key) {
-    try {
-      return String(JSON.parse((await readText(v.json)) ?? '{}')[v.key] ?? '') || null
-    } catch {
-      return null
+// no version (an app still starting) is asked again a minute later, not in 30
+export const appVersion = keyed(
+  (v: string | null) => (v === null ? 60_000 : 30 * 60_000),
+  async (id: string): Promise<string | null> => {
+    const v = byId.get(id)?.version
+    if (!v) return null
+    if (v.dpkg) {
+      const r = await run('dpkg-query', ['-W', '-f=${Version}', v.dpkg])
+      return r.ok && r.stdout ? r.stdout.replace(/^\d+:/, '').replace(/[-+~].*$/, '') : null
     }
-  }
-  if (v.file) return (await readText(v.file))?.trim().replace(/^v/, '') || null
-  if (v.arr) {
-    const info = await appInfo(id)
-    return info.version
-  }
-  return null
-})
+    if (v.cmd) {
+      const r = await sh(`${v.cmd} 2>&1`, 10_000)
+      return firstMatch(r.stdout, v.re)
+    }
+    if (v.git) {
+      // checkouts belong to other users: the helper runs git describe as the owner
+      const info = await appInfo(id)
+      return info.version?.trim().replace(/^v/, '') || null
+    }
+    if (v.json && v.key) {
+      try {
+        return String(JSON.parse((await readText(v.json)) ?? '{}')[v.key] ?? '') || null
+      } catch {
+        return null
+      }
+    }
+    if (v.file) return (await readText(v.file))?.trim().replace(/^v/, '') || null
+    if (v.arr) {
+      const info = await appInfo(id)
+      return info.version
+    }
+    return null
+  },
+)
 
 export interface AppInfo {
   paths: Record<string, { path: string; exists: boolean }>
@@ -242,24 +259,17 @@ const noStop = new Set(['nginx', 'swizdash'])
 export async function listApps(user: string | null = null): Promise<AppRow[]> {
   const [installed, scripts] = await Promise.all([installedIds(), boxScripts()])
   const apps = catalog.apps
-  const states = await unitStates(
-    apps.filter((a) => installed.has(a.id)),
-    user,
-  )
+  const states = await statesOf(user ?? '')
   const rows = await Promise.all(
     apps.map(async (app) => {
       const isInstalled = installed.has(app.id)
       const units = isInstalled ? unitsOf(app, states, user) : []
       const hasInstall = scripts.install.has(app.id)
       const hasRemove = scripts.remove.has(app.id)
-      // the probe answers on a later refresh, the last known version shows meanwhile.
-      // No version (an app still starting) is asked again a minute later, not in 30.
+      // the probe answers on a later refresh, the last known version shows meanwhile
       if (isInstalled) {
         void appVersion(app.id).then(
-          (v) => {
-            versionCache.set(app.id, v)
-            if (v === null && app.version) setTimeout(() => appVersion.forget(app.id), 60_000).unref()
-          },
+          (v) => void versionCache.set(app.id, v),
           () => undefined,
         )
       }

@@ -8,7 +8,7 @@ import { extname, join, normalize } from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
 import { uptime } from 'node:os'
 import { config } from './config.ts'
-import { allowedUnit, appInfo, catalog, catalogApp, forgetVersion, listApps } from './apps.ts'
+import { allowedUnit, appInfo, catalog, catalogApp, forgetStates, forgetVersion, listApps } from './apps.ts'
 import { appUpdates, bandwidth, cpuHealth, listJobs, platform, raid, readJob, softwareUpdates, updates } from './extra.ts'
 import { helper, helperJson, HelperError } from './helper.ts'
 import { clearHistory, history, historyStats, startHistory } from './history.ts'
@@ -77,6 +77,8 @@ export interface Who {
 
 // An account with its home in /home/<name>, as box adduser makes: a name an admin added to /etc/htpasswd by hand,
 // for one web page, is not let in. Read on every request (a small file): a user just added logs in at once.
+// Looser than the helper, which wants a swizzin user (root's list): an account made by hand with a /home home and
+// an htpasswd entry, both root's doing, sees the server's load (live, history, meta); the helper refuses it the rest.
 async function hasHome(name: string): Promise<boolean> {
   return ((await readText(config.passwd)) ?? '').split('\n').some((l) => {
     const f = l.split(':')
@@ -219,12 +221,14 @@ route('GET', '/api/apps/:id/info', async (_r, [id]) => {
 // the last lines of one of the app's units, read by the helper (the journal is root's)
 // a user's own instances only (name@user), checked here and again by the helper
 const ownUnit = (who: Who, unit: string) => who.admin || unit.endsWith(`@${who.name}`)
+// 2 s per caller and unit: repeated or parallel requests share one root helper run instead of starting one each
+const journalOf = keyed(2_000, (args: string) => helperJson(JSON.parse(args) as string[], 20_000))
 userRoute('GET', '/api/apps/:id/journal', async (_r, [id], url, who) => {
   const app = catalogApp(id)
   if (!app) throw new HttpError(404, 'Unknown app')
   const unit = url.searchParams.get('unit') ?? ''
   if (!allowedUnit(app, unit) || !ownUnit(who, unit)) throw new HttpError(400, 'Unit not allowed')
-  return helperJson(who.admin ? ['journal', unit] : ['user', who.name, 'journal', unit], 20_000)
+  return journalOf(JSON.stringify(who.admin ? ['journal', unit] : ['user', who.name, 'journal', unit]))
 })
 userRoute('POST', '/api/apps/:id/service', async (req, [id], _u, who) => {
   const app = catalogApp(id)
@@ -232,17 +236,31 @@ userRoute('POST', '/api/apps/:id/service', async (req, [id], _u, who) => {
   const b = await body(req)
   const action = String(b.action ?? '')
   if (!['start', 'stop', 'restart'].includes(action)) throw new HttpError(400, 'Unknown action')
+  // another user's unit is refused before anything is looked up
+  if (b.unit && (!allowedUnit(app, String(b.unit)) || !ownUnit(who, String(b.unit)))) throw new HttpError(400, 'Unit not allowed')
   const rows = await listApps(who.admin ? null : who.name)
   const row = rows.find((r) => r.id === id)
   if (!row?.installed) throw new HttpError(409, 'Not installed')
   const units = b.unit ? [String(b.unit)] : row.units.map((u) => u.unit)
   if (!units.length) throw new HttpError(409, 'This app has no service')
   for (const u of units) if (!allowedUnit(app, u) || !ownUnit(who, u)) throw new HttpError(400, 'Unit not allowed')
-  for (const u of units)
-    await audited(`service.${action}`, { app: id, unit: u, user: who.name }, () =>
-      helper(who.admin ? ['service', action, u] : ['user', who.name, 'service', action, u], 120_000),
-    )
+  // in parallel: one after the other, two slow units would outlast nginx's proxy_read_timeout (180 s)
+  const done = await Promise.allSettled(
+    units.map((u) =>
+      audited(`service.${action}`, { app: id, unit: u, user: who.name }, () =>
+        helper(who.admin ? ['service', action, u] : ['user', who.name, 'service', action, u], 120_000),
+      ),
+    ),
+  )
   forgetVersion(id)
+  forgetStates(null)
+  if (!who.admin) forgetStates(who.name)
+  for (const u of units) {
+    journalOf.forget(JSON.stringify(['journal', u]))
+    journalOf.forget(JSON.stringify(['user', who.name, 'journal', u]))
+  }
+  const failed = done.find((r) => r.status === 'rejected')
+  if (failed) throw failed.reason
   return { ok: true }
 })
 

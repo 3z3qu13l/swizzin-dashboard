@@ -1,7 +1,8 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -24,9 +25,12 @@ test('the routes open to every user are the ones listed here', () => {
   assert.deepEqual(declared('userRoute').sort(), [...userRoutes].sort())
 })
 
-test('the server refuses every admin route to another user, and a request without a user', async (t) => {
+/** Starts the server on a free port with a token, a passwd and a public folder of its own; stopped after the test. */
+async function start(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'swizdash-roles-'))
   writeFileSync(join(dir, 'token'), 'secret')
+  mkdirSync(join(dir, 'public'))
+  writeFileSync(join(dir, 'public', 'index.html'), 'index')
   // bob is a swizzin user, guest only a name added to /etc/htpasswd by hand
   writeFileSync(
     join(dir, 'passwd'),
@@ -42,6 +46,7 @@ test('the server refuses every admin route to another user, and a request withou
       SWIZDASH_DATA: dir,
       SWIZDASH_PASSWD: join(dir, 'passwd'),
       SWIZDASH_MASTER: 'admin',
+      SWIZDASH_PUBLIC: join(dir, 'public'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -56,12 +61,28 @@ test('the server refuses every admin route to another user, and a request withou
     server.stdout.on('data', (d: Buffer) => d.toString().includes(`127.0.0.1:${port}`) && resolve())
     server.on('exit', (code) => reject(new Error(`the server exited (${code})`)))
   })
-  const ask = (method: string, path: string, user?: string) =>
+  const ask = (method: string, path: string, user?: string, headers: Record<string, string> = {}, data?: string) =>
     fetch(`http://127.0.0.1:${port}${path.replace(':id', 'rtorrent')}`, {
       method,
-      headers: { 'x-swizdash-token': 'secret', 'content-type': 'application/json', ...(user ? { 'x-swizdash-user': user } : {}) },
-      body: method === 'POST' ? '{}' : undefined,
+      headers: { 'x-swizdash-token': 'secret', 'content-type': 'application/json', ...(user ? { 'x-swizdash-user': user } : {}), ...headers },
+      body: method === 'POST' ? (data ?? '{}') : undefined,
     })
+  // fetch resolves dot segments itself: a path that must reach the server as written goes through http.request
+  const raw = (path: string) =>
+    new Promise<string>((resolve, reject) => {
+      request({ host: '127.0.0.1', port, path, headers: { 'x-swizdash-token': 'secret', 'x-swizdash-user': 'admin' } }, (res) => {
+        let text = ''
+        res.on('data', (c: Buffer) => (text += c.toString()))
+        res.on('end', () => resolve(text))
+      })
+        .on('error', reject)
+        .end()
+    })
+  return Object.assign(ask, { raw })
+}
+
+test('the server refuses every admin route to another user, and a request without a user', async (t) => {
+  const ask = await start(t)
   const admin = declared('route')
   assert.ok(admin.length > 10)
   for (const r of admin) {
@@ -83,4 +104,48 @@ test('the server refuses every admin route to another user, and a request withou
   assert.equal(((await (await ask('GET', '/api/meta', 'admin')).json()) as { admin: boolean }).admin, true)
   // a user's journal and service requests name only their own instances
   assert.equal((await ask('GET', '/api/apps/rtorrent/journal?unit=rtorrent@admin', 'bob')).status, 400)
+})
+
+test('the server refuses a request without the token, or with a wrong one', async (t) => {
+  const ask = await start(t)
+  assert.equal((await ask('GET', '/api/meta', 'admin')).status, 200)
+  assert.equal((await ask('GET', '/api/meta', 'admin', { 'x-swizdash-token': '' })).status, 403, 'no token')
+  assert.equal((await ask('GET', '/api/meta', 'admin', { 'x-swizdash-token': 'secre' })).status, 403, 'shorter token')
+  assert.equal((await ask('GET', '/api/meta', 'admin', { 'x-swizdash-token': 'secrets' })).status, 403, 'longer token')
+  assert.equal((await ask('GET', '/api/meta', 'admin', { 'x-swizdash-token': 'Secret' })).status, 403, 'wrong token')
+})
+
+test('a POST from another site, or that is not JSON, is refused before it runs', async (t) => {
+  const ask = await start(t)
+  const post = (headers: Record<string, string>) => ask('POST', '/api/apps/:id/service', 'admin', headers, '{"action":"stop"}')
+  const refused = async (headers: Record<string, string>, why: string) => {
+    const res = await post(headers)
+    assert.equal(res.status, 403, why)
+    assert.equal(((await res.json()) as { error: string }).error, 'Cross-site request refused', why)
+  }
+  await refused({ 'sec-fetch-site': 'cross-site' }, 'cross-site')
+  await refused({ 'sec-fetch-site': 'same-site' }, 'same-site')
+  await refused({ origin: 'https://evil.example' }, 'other origin')
+  await refused({ origin: 'null' }, 'null origin')
+  await refused({ 'content-type': 'text/plain' }, 'not JSON')
+  // what a page of the dashboard itself sends gets past the check, to the action's own (an unknown action runs nothing)
+  const ok = await ask('POST', '/api/apps/:id/service', 'admin', { 'sec-fetch-site': 'same-origin' }, '{"action":"x"}')
+  assert.equal(ok.status, 400)
+  assert.equal(((await ok.json()) as { error: string }).error, 'Unknown action')
+})
+
+test("a user cannot act on another user's unit, and a request body has a size limit", async (t) => {
+  const ask = await start(t)
+  const res = await ask('POST', '/api/apps/:id/service', 'bob', {}, '{"action":"stop","unit":"rtorrent@admin"}')
+  assert.equal(res.status, 400)
+  assert.equal(((await res.json()) as { error: string }).error, 'Unit not allowed')
+  assert.equal((await ask('POST', '/api/apps/:id/service', 'admin', {}, JSON.stringify({ action: 'x'.repeat(70_000) }))).status, 413)
+})
+
+test('files outside the public folder and odd job ids are never served', async (t) => {
+  const ask = await start(t)
+  for (const path of ['/../token', '/%2e%2e/token', '/..%2ftoken', '/%2e%2e%2f%2e%2e%2ftoken', '/..\\token'])
+    assert.notEqual(await ask.raw(path), 'secret', path)
+  // ids the router lets through, for readJob's own check
+  for (const id of ['..', '.job', '1-install-x..', '1-install-.', 'nope']) assert.equal((await ask('GET', `/api/jobs/${id}`, 'admin')).status, 404, id)
 })
