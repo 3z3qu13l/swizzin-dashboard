@@ -6,7 +6,7 @@ import { Children, isValidElement, useRef, useState, useSyncExternalStore, type 
 import { cn } from '@/lib/format'
 import type { Sort } from '@/lib/hooks'
 import type { Status } from '@/lib/api'
-import type { Tone } from '@/lib/status'
+import { statusLabel, type Tone } from '@/lib/status'
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cn('glass rounded-2xl border', className)}>{children}</section>
@@ -126,7 +126,11 @@ export function Badge({ tone = 'grey', children, className }: { tone?: Tone; chi
 export function StatusDot({ status, className }: { status: Status; className?: string }) {
   const dots: Record<Status, string> = { running: 'bg-accent', partial: 'bg-warn', failed: 'bg-danger', stopped: 'bg-muted/60', none: 'bg-muted/30' }
   const c = dots[status]
-  return <span className={cn('inline-block size-2 shrink-0 rounded-full', c, status === 'running' && 'shadow-[0_0_0_3px] shadow-accent/15', className)} />
+  return (
+    <span className={cn('inline-block size-2 shrink-0 rounded-full', c, status === 'running' && 'shadow-[0_0_0_3px] shadow-accent/15', className)}>
+      <span className="sr-only">{`${statusLabel[status]}: `}</span>
+    </span>
+  )
 }
 
 export function Segmented<T extends string>({

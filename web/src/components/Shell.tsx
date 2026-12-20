@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useAdmin, useApps, useDownloads, useLive, useMeta } from '@/lib/queries'
 import { DISK_CRITICAL, useAttention } from '@/lib/attention'
-import { appUrl } from '@/lib/apps'
+import { appUrl, listedApps } from '@/lib/apps'
 import { cn, pct, rate } from '@/lib/format'
 import { Spark } from './gauges'
 import { useThemeColors } from '@/lib/hooks'
@@ -160,7 +160,12 @@ function MasterBadge() {
 /** `q` lives in Shell: a layout switch replaces the header, and the text typed must stay */
 function SearchBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
   const apps = useApps()
-  const hits = q.trim() ? (apps.data?.apps ?? []).filter((a) => a.installed && a.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
+  // only apps with an address: one without would be a link that does nothing
+  const hits = q.trim()
+    ? listedApps(apps.data?.apps ?? [])
+        .filter((a) => appUrl(a) && a.name.toLowerCase().includes(q.trim().toLowerCase()))
+        .slice(0, 6)
+    : []
   return (
     <div className="relative w-full max-w-sm min-w-0">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -180,24 +185,21 @@ function SearchBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
       />
       {hits.length > 0 && (
         <ul className="absolute top-11 right-0 left-0 z-30 rounded-lg border border-line bg-surface p-1 shadow-xl">
-          {hits.map((a) => {
-            const u = appUrl(a)
-            return (
-              <li key={a.id}>
-                <a
-                  href={u ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setQ('')}
-                  className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-surface-2"
-                >
-                  <StatusDot status={a.status} />
-                  <span className="flex-1">{a.name}</span>
-                  <span className="text-xs text-muted">{a.category}</span>
-                </a>
-              </li>
-            )
-          })}
+          {hits.map((a) => (
+            <li key={a.id}>
+              <a
+                href={appUrl(a) ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setQ('')}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-surface-2"
+              >
+                <StatusDot status={a.status} />
+                <span className="flex-1">{a.name}</span>
+                <span className="text-xs text-muted">{a.category}</span>
+              </a>
+            </li>
+          ))}
         </ul>
       )}
     </div>
