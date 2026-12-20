@@ -462,7 +462,7 @@
       "units": ["lounge"],
       "web": "/irc/",
       "paths": {
-        "config": "/opt/lounge/config.js",
+        "config": "/opt/lounge/.thelounge/config.js",
         "data": "/opt/lounge"
       },
       "version": {
