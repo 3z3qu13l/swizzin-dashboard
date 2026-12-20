@@ -101,6 +101,39 @@ unused devices: <none>
   assert.equal(md2.mount, null)
 })
 
+test('mdstat: an array that could not be assembled, read-only ones, and an IMSM container', () => {
+  const mdstat = `Personalities : [raid1]
+md127 : inactive sdb[1](S) sda[0](S)
+      3906766824 blocks super 1.2
+
+md0 : active (auto-read-only) raid1 sdd1[1] sdc1[0]
+      976630464 blocks super 1.2 [2/2] [UU]
+
+md1 : active (read-only) raid1 sdf1[1] sde1[0]
+      976630464 blocks super 1.2 [2/2] [UU]
+
+md126 : active raid1 sdh[1] sdg[0]
+      976759808 blocks super external:/md125/0 [2/2] [UU]
+
+md125 : inactive sdh[1](S) sdg[0](S)
+      5288 blocks super external:imsm
+
+unused devices: <none>
+`
+  const arrays = parseMdstat(mdstat, '')
+  assert.deepEqual(
+    arrays.map((a) => a.name),
+    ['md127', 'md0', 'md1', 'md126'],
+  )
+  const [md127, md0, md1] = arrays
+  assert.equal(md127.health, 'inactive')
+  assert.equal(md127.level, '')
+  assert.deepEqual([md127.total, md127.up], [2, 0])
+  assert.equal(md0.health, 'healthy')
+  assert.equal(md0.level, 'raid1')
+  assert.equal(md1.health, 'healthy')
+})
+
 test('job result: exit code and lock file must agree', () => {
   assert.equal(jobResult('Installing...\n', 'install'), null)
   assert.deepEqual(jobResult('...\n[swizdash] exit 0 lock 1\n', 'install'), { state: 'success', exitCode: 0 })

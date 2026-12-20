@@ -70,9 +70,10 @@ export interface RaidArray {
   level: string
   mount: string | null
   devices: { name: string; state: 'active' | 'faulty' | 'spare' }[]
+  /** disks the array expects; for an inactive one, the disks found: the kernel does not know how many it expects */
   total: number
   up: number
-  health: 'healthy' | 'degraded' | 'rebuilding' | 'syncing'
+  health: 'healthy' | 'degraded' | 'rebuilding' | 'syncing' | 'inactive'
   progress: { action: string; percent: number; finish: string; speed: string } | null
 }
 
@@ -81,7 +82,8 @@ export function parseMdstat(text: string, mounts: string): RaidArray[] {
   const arrays: RaidArray[] = []
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(md\w+)\s*:\s*(\w+)\s+(?:\(\w+\)\s+)?(raid\d+|linear)\s+(.*)$/.exec(lines[i])
+    // an array that could not be assembled has no level: `md127 : inactive sdb[1](S) sda[0](S)`
+    const m = /^(md\w+)\s*:\s*(\w+)\s+(?:\([\w-]+\)\s+)?(?:(raid\d+|linear)\s+)?(.*)$/.exec(lines[i])
     if (!m) continue
     const devices = m[4]
       .split(/\s+/)
@@ -93,8 +95,11 @@ export function parseMdstat(text: string, mounts: string): RaidArray[] {
     for (let j = i + 1; j < lines.length && lines[j].trim(); j++) block.push(lines[j])
     const counts = /\[(\d+)\/(\d+)\]/.exec(block.join('\n'))
     const progress = /(recovery|resync|reshape|check)\s*=\s*([\d.]+)%.*?finish=([\d.]+min).*?speed=(\S+)/.exec(block.join('\n'))
+    const inactive = m[2] === 'inactive'
+    // an Intel RST (IMSM) or DDF container is inactive by design: its arrays are listed on their own
+    if (inactive && /super external:/.test(block.join('\n'))) continue
     const total = counts ? Number(counts[1]) : devices.length
-    const up = counts ? Number(counts[2]) : devices.length
+    const up = inactive ? 0 : counts ? Number(counts[2]) : devices.length
     const mount =
       mounts
         .split('\n')
@@ -103,12 +108,12 @@ export function parseMdstat(text: string, mounts: string): RaidArray[] {
     arrays.push({
       name: m[1],
       state: m[2],
-      level: m[3],
+      level: m[3] ?? '',
       mount,
       devices,
       total,
       up,
-      health: up < total ? (progress ? 'rebuilding' : 'degraded') : progress ? 'syncing' : 'healthy',
+      health: inactive ? 'inactive' : up < total ? (progress ? 'rebuilding' : 'degraded') : progress ? 'syncing' : 'healthy',
       progress: progress ? { action: progress[1], percent: Number(progress[2]), finish: progress[3], speed: progress[4] } : null,
     })
   }

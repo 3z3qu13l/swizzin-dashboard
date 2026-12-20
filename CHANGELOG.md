@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Disk health shows a software RAID array that could not be assembled (`inactive` in `/proc/mdstat`, no level), in red, with the disks found: it was left out, and a server whose only array was down said it had no RAID. An array in `(read-only)` or `(auto-read-only)` is shown too. An Intel RST (IMSM) or DDF container, inactive by design, is left out: its arrays are listed on their own.
+
 ## 0.1.32
 
 - The Port column of Deluge, Flood, qBittorrent, qui, autobrr and Transmission reads the master's upstream file under its new name, `/etc/nginx/conf.d/swizzin-<master>.<app>.conf` (3z3qu13l/swizzin#393): with the old name it showed "—" once swizzin renamed the file.

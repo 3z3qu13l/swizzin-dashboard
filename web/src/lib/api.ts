@@ -202,7 +202,7 @@ export interface RaidArray {
   devices: { name: string; state: string }[]
   total: number
   up: number
-  health: 'healthy' | 'degraded' | 'rebuilding' | 'syncing'
+  health: 'healthy' | 'degraded' | 'rebuilding' | 'syncing' | 'inactive'
   progress: { action: string; percent: number; finish: string; speed: string } | null
 }
 

@@ -198,7 +198,7 @@ function CpuHealth({ health: h }: { health: HardwareData['health'] }) {
   )
 }
 
-const raidTone = { healthy: 'green', syncing: 'blue', rebuilding: 'amber', degraded: 'red' } as const
+const raidTone = { healthy: 'green', syncing: 'blue', rebuilding: 'amber', degraded: 'red', inactive: 'red' } as const
 
 export function Disks() {
   const hw = useHardware()
@@ -227,10 +227,12 @@ export function Disks() {
           <div key={a.name} className="rounded-lg border border-line p-4">
             <div className="flex flex-wrap items-center gap-3">
               <p className="font-semibold">{a.name}</p>
-              <Badge>{a.level.toUpperCase()}</Badge>
+              {a.level && <Badge>{a.level.toUpperCase()}</Badge>}
               <Badge tone={raidTone[a.health]}>{a.health}</Badge>
               <span className="ml-auto text-xs text-muted">
-                {a.up} of {a.total} disks up{a.mount ? `, mounted on ${a.mount}` : ''}
+                {/* an array that did not start: only the disks' own headers, root's, say how many it expects */}
+                {a.health === 'inactive' ? `Not started, ${a.total} disk${a.total === 1 ? '' : 's'} found` : `${a.up} of ${a.total} disks up`}
+                {a.mount ? `, mounted on ${a.mount}` : ''}
               </span>
             </div>
             {a.progress && (
