@@ -68,7 +68,7 @@ Every swizzin user (an account with its home in `/home`), with their own swizzin
 
 | | The master | Another user |
 |---|---|---|
-| Apps | every app: install, remove, upgrade, start, stop, logs, files and API keys | only their own instances (`rtorrent@<user>`, `deluged@<user>`…) and the pages each user has (ruTorrent, the download listings): start, stop, restart, open, logs |
+| Apps | every app: install, remove, see its updates (the command to run over SSH), start, stop, logs, files and API keys | only their own instances (`rtorrent@<user>`, `deluged@<user>`…) and the pages each user has (ruTorrent, the download listings): start, stop, restart, open, logs |
 | Torrents and quota | every user's | their own |
 | Server | System, Updates, reboot, processes, disks, SMART, Fail2Ban | the CPU, memory and network load only |
 
@@ -126,11 +126,11 @@ To try a local build: `SWIZDASH_ARCHIVE=/root/swizdash.tar.gz box install swizda
 ## Release
 
 1. Set the version in `package.json`, `web/package.json` and `web/package-lock.json` (twice), and give the `CHANGELOG.md` section that number.
-2. Push a matching tag (`v0.1.2`). The Release workflow checks, tests, builds and publishes `swizdash.tar.gz` and its `.sha256`.
+2. Push a matching tag (`v0.1.2`) on a commit of `main`. The Release workflow checks that both versions match the tag, then checks, tests, builds and publishes `swizdash.tar.gz` and its `.sha256`, with a build provenance attestation (`gh attestation verify swizdash.tar.gz -R 3z3qu13l/swizzin-dashboard`).
 3. Rebuild the tag locally from a clean clone (below) and check that its checksum matches the release's `.sha256`. Do not pin a release that does not match.
 4. In [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), set `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`: `box install` and `box upgrade` only install that release.
 
-The archive is reproducible: GNU tar sorts its files, dates them from the last commit (or `SOURCE_DATE_EPOCH`) and sets their owner to root, and gzip leaves out the name and date. To check a checksum, rebuild its tag on Linux from a clean clone (an untracked file in `server/src`, `helper` or `catalog` changes it), like the Release workflow (same Node version, GNU tar and gzip), then compare with `swizdash_sha256` and the release's `.sha256`:
+The archive is reproducible: GNU tar sorts its files, dates them from the last commit (or `SOURCE_DATE_EPOCH`) and sets their owner to root, and gzip leaves out the name and date. To check a checksum, rebuild its tag on Linux from a clean clone (an untracked file in `server/src`, `helper` or `catalog` changes it), like the Release workflow (the same Node version, pinned in `.github/workflows/release.yml` and printed with the tar and gzip versions in its "Toolchain" step), then compare with `swizdash_sha256` and the release's `.sha256`:
 
 ```
 git checkout v0.1.2
