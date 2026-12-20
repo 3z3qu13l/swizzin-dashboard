@@ -236,6 +236,8 @@ userRoute('POST', '/api/apps/:id/service', async (req, [id], _u, who) => {
   const b = await body(req)
   const action = String(b.action ?? '')
   if (!['start', 'stop', 'restart'].includes(action)) throw new HttpError(400, 'Unknown action')
+  // another user's unit is refused before anything is looked up
+  if (b.unit && (!allowedUnit(app, String(b.unit)) || !ownUnit(who, String(b.unit)))) throw new HttpError(400, 'Unit not allowed')
   const rows = await listApps(who.admin ? null : who.name)
   const row = rows.find((r) => r.id === id)
   if (!row?.installed) throw new HttpError(409, 'Not installed')

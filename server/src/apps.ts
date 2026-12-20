@@ -131,7 +131,7 @@ const statesOf = keyed(2_000, async (user: string) => {
 export const forgetStates = (user: string | null) => statesOf.forget(user ?? '')
 
 /** `user`: only that user's own instances, enabled or running */
-function unitsOf(app: CatalogApp, states: Map<string, UnitState>, user: string | null): UnitState[] {
+export function unitsOf(app: CatalogApp, states: Map<string, UnitState>, user: string | null): UnitState[] {
   const out: UnitState[] = []
   for (const u of app.units) {
     if (u.endsWith('@')) {
