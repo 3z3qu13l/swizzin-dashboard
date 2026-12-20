@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowDownUp, ClipboardCopy, Cpu, Database, HardDrive, MemoryStick, Power, RefreshCw, Server } from 'lucide-react'
-import { get, post, serverTime, type Meta, type Processes } from '@/lib/api'
+import { get, post, serverTime, type Meta, type Processes, type Summary } from '@/lib/api'
 import { useBandwidth, useLive, useMeta, useProcesses, useSummary } from '@/lib/queries'
 import { ago, bytes, cn, duration, pct, rate } from '@/lib/format'
 import { useNow } from '@/lib/hooks'
@@ -358,27 +358,42 @@ export function SystemDashboard() {
   const now = useNow(2000)
   const fresh = now - updatedAt < 10_000
   const [power, setPower] = useState<'reboot' | 'poweroff' | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'Copied' | 'Copy failed' | null>(null)
   const mosaique = useLayout() === 'mosaique'
 
-  const copy = async () => {
+  const diagnostics = async () => {
     const [summary, apps] = await Promise.all([
-      get('/api/summary'),
+      get<Summary>('/api/summary'),
       get<{ apps: { id: string; installed: boolean; status: string; version: string | null }[] }>('/api/apps'),
     ])
-    const text = JSON.stringify(
+    // the text is pasted in public: no server name and no account name (the master's is also the SSH and sudo
+    // account), which a disk mounted in a home, or a ZFS root's rpool/USERDATA/<user>_…, would carry too
+    const { master: _master, os, disks, ...rest } = summary
+    const { hostname: _hostname, ...system } = os
+    const anon = (s: string) => s.replace(/\/home\/[^/]+/g, '/home/<user>').replace(/USERDATA\/[^/\s]+/g, 'USERDATA/<user>')
+    return JSON.stringify(
       {
         swizdash: meta.data?.version,
         at: new Date().toISOString(),
-        summary,
+        summary: { ...rest, os: system, disks: disks.map((d) => ({ ...d, mount: anon(d.mount), device: anon(d.device) })) },
         apps: apps.apps.filter((a) => a.installed).map(({ id, status, version }) => ({ id, status, version })),
       },
       null,
       2,
     )
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  }
+
+  const copy = async () => {
+    try {
+      // Safari writes to the clipboard only during the click, not after the requests: the write starts now and
+      // takes the text when it arrives
+      if (typeof ClipboardItem === 'undefined') await navigator.clipboard.writeText(await diagnostics())
+      else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': diagnostics().then((t) => new Blob([t], { type: 'text/plain' })) })])
+      setCopied('Copied')
+    } catch {
+      setCopied('Copy failed')
+    }
+    setTimeout(() => setCopied(null), 1500)
   }
 
   return (
@@ -408,7 +423,7 @@ export function SystemDashboard() {
             <RefreshCw className="size-4" /> Refresh
           </Button>
           <Button onClick={() => void copy()}>
-            <ClipboardCopy className="size-4" /> {copied ? 'Copied' : 'Copy diagnostics'}
+            <ClipboardCopy className="size-4" /> {copied ?? 'Copy diagnostics'}
           </Button>
           <Menu
             trigger={

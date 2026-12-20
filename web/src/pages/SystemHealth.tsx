@@ -205,13 +205,13 @@ export function Disks() {
   const smart = useSmart()
   const arrays = hw.data?.raid.arrays ?? []
   const disks = smart.data?.disks ?? []
-  if (!arrays.length && !disks.length && !smart.isPending) {
+  const failed = hw.error || smart.error
+  const noSmart = smart.data?.available === false ? 'Install smartmontools to read the SMART status of your disks.' : 'Virtual disks do not report SMART data.'
+  if (!arrays.length && !disks.length && !smart.isPending && !hw.isPending && !failed) {
     return (
       <Card>
         <CardHead icon={<HardDrive className="size-4" />} title="Disk health" />
-        <Empty title="No disk health data">
-          {smart.data?.available === false ? 'Install smartmontools to read the SMART status of your disks.' : 'Virtual disks do not report SMART data.'}
-        </Empty>
+        <Empty title="No disk health data">{noSmart}</Empty>
       </Card>
     )
   }
@@ -222,6 +222,9 @@ export function Disks() {
         title="Disk health"
         hint={arrays.length ? `${arrays.length} software RAID array${arrays.length > 1 ? 's' : ''}` : 'SMART status'}
       />
+      {hw.error && <ErrorNote error={new Error(`Hardware: ${hw.error.message}`)} />}
+      {smart.error && <ErrorNote error={new Error(`SMART: ${smart.error.message}`)} />}
+      {hw.error && smart.data && !disks.length && <p className="px-5 pb-3 text-sm text-muted">{noSmart}</p>}
       <div className="space-y-4 px-5 pb-5">
         {arrays.map((a) => (
           <div key={a.name} className="rounded-lg border border-line p-4">
