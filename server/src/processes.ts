@@ -4,6 +4,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import { parsePasswd, parseProcStat } from './parse.ts'
+import { config } from './config.ts'
 import { cached, readText, run } from './util.ts'
 
 export interface Proc {
@@ -23,7 +24,7 @@ const pageSize = cached(
   (v: number) => (v ? Infinity : 60_000),
   async () => Number((await run('getconf', ['PAGESIZE'])).stdout.trim()) || 0,
 )
-const passwd = cached(10 * 60_000, async () => parsePasswd((await readText('/etc/passwd')) ?? ''))
+const passwd = cached(10 * 60_000, async () => parsePasswd((await readText(config.passwd)) ?? ''))
 
 interface Raw {
   name: string

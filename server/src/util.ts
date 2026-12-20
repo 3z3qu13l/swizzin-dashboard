@@ -112,3 +112,6 @@ export function keyed<T>(
   }
   return Object.assign(get, { forget: (key: string) => void map.delete(key) })
 }
+
+/** Whether the server is a container: systemd, its PID 1, writes the container's type to /run/systemd/container. */
+export const inContainer = cached(3600_000, async () => (await readText('/run/systemd/container')) !== null)

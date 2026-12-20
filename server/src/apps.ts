@@ -10,7 +10,7 @@ import { allowedUnit as allowedUnitOf, firstMatch, parseSystemctlShow, statusOf,
 /**
  * One entry of catalog/apps.json, the reference for its format. The server, the root helper
  * (helper/swizdash-helper) and server/test/catalog.test.ts read it. {user}, the master, is replaced
- * in paths, apikey.file, version.cmd and version.arr only.
+ * in paths, apikey.file and version.arr only.
  */
 export interface CatalogApp {
   /** name of the swizzin install script, and of its /install/.<id>.lock */
@@ -32,7 +32,7 @@ export interface CatalogApp {
   /**
    * how the installed version is read, the first field set wins:
    * dpkg (package name); cmd + re (command output and the regex capturing the version, the first line without re;
-   * run as the master when cmd has {user}, as swizdash otherwise);
+   * run as swizdash, so a program in a home it cannot read has no version);
    * git (checkout, git describe run by the helper as the checkout's owner); json + key; file (its whole content);
    * arr + api (the *arr config.xml, read for Port and UrlBase, and the API version: the helper asks /api/<api>/system/status
    * with the key from apikey, which it needs)
@@ -172,11 +172,6 @@ export const appVersion = keyed(30 * 60_000, async (id: string): Promise<string 
     const r = await run('dpkg-query', ['-W', '-f=${Version}', v.dpkg])
     return r.ok && r.stdout ? r.stdout.replace(/^\d+:/, '').replace(/[-+~].*$/, '') : null
   }
-  if (v.cmd?.includes('{user}')) {
-    // the master's home is not readable by swizdash: the helper runs it as the master
-    const info = await appInfo(id)
-    return info.versionOutput ? firstMatch(info.versionOutput, v.re) : null
-  }
   if (v.cmd) {
     const r = await sh(`${v.cmd} 2>&1`, 10_000)
     return firstMatch(r.stdout, v.re)
@@ -205,8 +200,6 @@ export interface AppInfo {
   paths: Record<string, { path: string; exists: boolean }>
   apikey: string | null
   version: string | null
-  /** output of a version probe the helper ran as the master */
-  versionOutput: string | null
 }
 
 export const appInfo = keyed(60_000, (id: string) => helperJson<AppInfo>(['appinfo', id]))

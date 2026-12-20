@@ -14,7 +14,7 @@ export function Packages() {
   const meta = useMeta()
   const [cat, setCat] = useState('all')
   const [text, setText] = useState('')
-  const [confirm, setConfirm] = useState<{ app: AppRow; kind: 'install' | 'remove' } | null>(null)
+  const [confirm, setConfirm] = useState<AppRow | null>(null)
   const [job, setJob] = useState<{ id: string; name: string } | null>(null)
 
   const running = useRunningJob()
@@ -63,7 +63,7 @@ export function Packages() {
                 <span className="hidden text-xs text-muted sm:inline">{a.category}</span>
                 <div className="flex w-32 justify-end">
                   {a.canInstall ? (
-                    <Button size="sm" variant="primary" disabled={!!running} onClick={() => setConfirm({ app: a, kind: 'install' })}>
+                    <Button size="sm" variant="primary" disabled={!!running} onClick={() => setConfirm(a)}>
                       <Download className="size-4" /> Install
                     </Button>
                   ) : (
@@ -81,9 +81,9 @@ export function Packages() {
       )}
 
       <JobConfirm
-        key={confirm ? `${confirm.kind}-${confirm.app.id}` : 'none'}
-        app={confirm?.app ?? null}
-        kind={confirm?.kind ?? 'install'}
+        key={confirm ? `install-${confirm.id}` : 'none'}
+        app={confirm}
+        kind="install"
         onClose={() => setConfirm(null)}
         onStarted={(id, name) => setJob({ id, name })}
       />
