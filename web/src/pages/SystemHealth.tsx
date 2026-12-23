@@ -99,6 +99,7 @@ export function Hardware() {
                 <Badge tone={count('vulnerable') ? 'red' : 'green'}>{count('vulnerable')} vulnerable</Badge>
                 <Badge tone="blue">{count('mitigated')} mitigated</Badge>
                 <Badge>{count('not-affected')} not affected</Badge>
+                {count('unknown') > 0 && <Badge>{count('unknown')} unknown</Badge>}
               </div>
               {count('vulnerable') > 0 && (
                 <ul className="mt-3 space-y-1 text-sm text-danger">
