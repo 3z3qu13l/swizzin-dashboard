@@ -282,11 +282,11 @@ cmd_backup() {
         file="${backups_dir}/${app}-${stamp}.${owner}.tar.gz"
         files+=("$file")
         # root opens the file, the owner's tar reads: a link in the path leads only where the owner can read.
-        # ulimit caps what tar writes, files added after du included.
+        # ulimit (in KiB) caps the archive, files added after du included.
         if ! (
             set -o pipefail
             umask 077
-            ulimit -f $((2 * 1024 * 1024 * 1024 / 512))
+            ulimit -f $((2 * 1024 * 1024 * 1024 / 1024))
             awk -v o="$owner" '$1 == o { sub(/^[^ ]+ \//, ""); print }' <<< "$list" | tr '\n' '\0' |
                 setpriv --reuid="$owner" --regid="$(id -g -- "$owner")" --init-groups --reset-env -- tar -C / --one-file-system --null -T - -cf - |
                 gzip > "$file"
