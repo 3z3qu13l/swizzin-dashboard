@@ -302,7 +302,7 @@ export async function appUpdates(): Promise<AppUpdate[]> {
 // ---------- RAID ----------
 
 export async function raid() {
-  const text = await readText('/proc/mdstat')
+  const text = await readText(config.mdstat)
   const arrays = text ? parseMdstat(text, (await readText('/proc/mounts')) ?? '') : []
   return { available: arrays.length > 0, arrays }
 }

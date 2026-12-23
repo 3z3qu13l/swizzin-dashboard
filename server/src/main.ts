@@ -148,8 +148,9 @@ const userQuota = keyed(60_000, (user: string) => helperJson<unknown>(['user', u
 const userDownloads = keyed(60_000, (user: string) => helperJson<unknown[]>(['user', user, 'downloads'], 30_000))
 
 async function summary() {
-  const [cpu, ds, temp, freq, sys, reboot] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded()])
-  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot }
+  const [cpu, ds, temp, freq, sys, reboot, md] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded(), raid()])
+  const arrays = md.arrays.map(({ name, health }) => ({ name, health }))
+  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot, raid: arrays }
 }
 
 type Handler = (req: IncomingMessage, params: string[], url: URL, who: Who) => Promise<unknown>

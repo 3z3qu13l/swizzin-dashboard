@@ -176,3 +176,19 @@ test('updates answer an error the page can show when apt fails', async (t) => {
   assert.equal(res.status, 409)
   assert.match(((await res.json()) as { error: string }).error, /^apt could not list the updates/)
 })
+
+test('the summary has the name and health of every RAID array', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-mdstat-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mdstat = join(dir, 'mdstat')
+  writeFileSync(
+    mdstat,
+    'Personalities : [raid1]\nmd0 : active raid1 sdb1[1] sda1[0]\n      1000 blocks [2/2] [UU]\n\nmd1 : active raid1 sda2[0]\n      1000 blocks [2/1] [U_]\n\nunused devices: <none>\n',
+  )
+  const ask = await start(t, { SWIZDASH_MDSTAT: mdstat })
+  const summary = (await (await ask('GET', '/api/summary', 'admin')).json()) as { raid: unknown }
+  assert.deepEqual(summary.raid, [
+    { name: 'md0', health: 'healthy' },
+    { name: 'md1', health: 'degraded' },
+  ])
+})
