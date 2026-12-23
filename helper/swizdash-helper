@@ -236,13 +236,22 @@ backup_paths() {
     done | sort -u -k2 | awk '{ for (i in seen) if (index($2, seen[i] "/") == 1) next; seen[NR] = $2; print }'
 }
 
+# An app's running units, one per line, every instance of a unit ending in @
+running_units() {
+    local u
+    jq -r --arg a "$1" '.apps[] | select(.id == $a) | .units // [] | .[] | if endswith("@") then . + "*" else . end' "$catalog" |
+        while read -r u; do
+            systemctl list-units --plain --no-legend --state=active "${u}.service" 2> /dev/null | awk '{print $1}'
+        done
+}
+
 # Saves an app's settings before box removes it, one /var/backups/swizdash/<app>-<date>.<owner>.tar.gz
 # per account, root only. Run by the removal job: a failure stops the removal. The app is stopped first
 # (box remove stops it anyway), so its files hold still, and started again when the backup fails.
 # Each archive is written by tar running as the path's owner, so root never walks a path a user
 # controls; links are stored as links. Over 2 GiB, or without room to spare, nothing is removed.
 cmd_backup() {
-    local app=${1:-} stamp owner list size free reserve file ok=1 u
+    local app=${1:-} stamp owner list size free reserve file ok=1
     local -a active=() files=() owners=()
     valid_app "$app"
     list=$(backup_paths "$app")
@@ -263,9 +272,9 @@ cmd_backup() {
         return 1
     fi
     # the app's running units, stopped while its files are read
-    for u in $(jq -r --arg a "$app" '.apps[] | select(.id == $a) | .units // [] | .[] | if endswith("@") then . + "*" else . end' "$catalog"); do
-        mapfile -t -O "${#active[@]}" active < <(systemctl list-units --plain --no-legend --state=active "${u}.service" 2> /dev/null | awk '{print $1}')
-    done
+    mapfile -t active < <(running_units "$app")
+    # stopped by the job's 30 minutes: a cut archive must not be listed as a backup
+    trap 'rm -f "${files[@]}"; echo "[swizdash] the backup of ${app} was stopped before its end: nothing removed"; exit 143' TERM
     ((${#active[@]})) && systemctl stop "${active[@]}"
     stamp=$(date +%Y%m%d-%H%M%S)
     mapfile -t owners < <(cut -d' ' -f1 <<< "$list" | sort -u)
@@ -314,6 +323,7 @@ cmd_backups() {
 # Installs or removes an app in the background with box, one job at a time.
 cmd_job() {
     local kind=${1:-} app=${2:-} id
+    local -a running=()
     [[ $kind =~ ^(install|remove)$ ]] || die "invalid job"
     valid_app "$app"
     [[ -f /usr/local/bin/swizzin/${kind}/${app}.sh ]] || die "no ${kind} script for ${app}"
@@ -335,23 +345,26 @@ cmd_job() {
     if pgrep -u root -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
         die "box is already running on the server"
     fi
+    # what the backup or box stops, started again at the end of a removal that leaves the app installed
+    [[ $kind == remove ]] && mapfile -t running < <(running_units "$app")
     mkdir -p "$jobs_dir"
     id="$(date +%s)-${kind}-${app}"
     printf '%s %s\n' "$kind" "$app" > "${jobs_dir}/${id}.job"
     # no terminal: an unexpected question gets its default answer instead of hanging.
-    # The single quotes are on purpose: the job's own bash expands $0, $1 and $?.
+    # The single quotes are on purpose: the job's own bash expands $0, $app and $?. No braces: systemd
+    # would expand ${...} itself.
     # The lock file at the end says whether the app is there, box often exits 0 on errors.
     # A job that hangs would block every later one: box is stopped after 2 hours (exit 124, also when timeout had to kill it: a 137 before that is another kill, such as the OOM killer),
-    # and RuntimeMaxSec stops the whole unit if even that does not end it.
+    # and RuntimeMaxSec stops the whole unit if even that does not end it (30 min of backup, 2 h of box, 2 min to start).
     # shellcheck disable=SC2016
     systemd-run --quiet --collect --unit="swizdash-job-${id}" \
-        --property=RuntimeMaxSec=2h5min \
+        --property=RuntimeMaxSec=2h40min \
         --property=StandardInput=null \
         --property="StandardOutput=file:${jobs_dir}/${id}.log" \
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c 'if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$1"; then echo "[swizdash] exit 1 lock 1"; exit 1; fi; SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$1"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; [[ -f /install/.$1.lock ]] && l=1 || l=0; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" || die "could not start the job"
+        /bin/bash -c 'app=$1; shift; if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$app"; then rc=1; else SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$app"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; fi; [[ -f /install/.$app.lock ]] && l=1 || l=0; ((l && $#)) && timeout 2m systemctl start "$@"; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" "${running[@]}" || die "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done
