@@ -154,7 +154,8 @@ export interface Bandwidth {
 }
 
 export interface Updates {
-  checkedAt: number
+  /** when apt's lists were last refreshed; null: unknown */
+  checkedAt: number | null
   packages: { name: string; origin: string; version: string; from: string; security: boolean }[]
 }
 

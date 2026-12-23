@@ -72,9 +72,9 @@ function SystemPackages() {
       <CardHead
         icon={<Package className="size-4" />}
         title="System packages"
-        hint={q.data ? `Checked ${ago(serverTime(q.data.checkedAt))}` : undefined}
+        hint={!q.error && q.data?.checkedAt != null ? `Lists refreshed ${ago(serverTime(q.data.checkedAt))}` : undefined}
         right={
-          pkgs.length > 0 ? (
+          !q.error && pkgs.length > 0 ? (
             <Badge tone={security ? 'amber' : 'blue'}>
               {pkgs.length} pending{security ? `, ${security} security` : ''}
             </Badge>
