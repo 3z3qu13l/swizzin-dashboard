@@ -9,6 +9,7 @@ import { cached, inContainer, keyed, readText, run, swizzinDir, swizzinGit } fro
 import { appVersion, boxScripts, catalog, installedIds, type CatalogApp } from './apps.ts'
 import {
   compareVersions,
+  cpuVulnerability,
   jobResult,
   offlineCpus,
   parseAptList,
@@ -289,11 +290,7 @@ export const platform = cached(3600_000, async () => {
   try {
     const dir = '/sys/devices/system/cpu/vulnerabilities'
     for (const f of await readdir(dir)) {
-      const t = ((await readText(join(dir, f))) ?? '').trim()
-      vulns.push({
-        name: f,
-        state: /^Not affected/.test(t) ? 'not-affected' : /^Vulnerable/.test(t) ? 'vulnerable' : /^Mitigation/.test(t) ? 'mitigated' : 'unknown',
-      })
+      vulns.push({ name: f, state: cpuVulnerability((await readText(join(dir, f))) ?? '') })
     }
   } catch {
     // older kernels

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   allowedUnit,
+  cpuVulnerability,
   firstMatch,
   jobResult,
   parseAptList,
@@ -173,6 +174,28 @@ test('parseProcStat reads a name with spaces and parentheses, and the CPU ticks'
   const line = '1234 (Web Content (x)) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 75 0 0 20 0 30 0 5000 1000 200 18446744073709551615'
   assert.deepEqual(parseProcStat(line), { name: 'Web Content (x)', ticks: 325, start: 5000, rss: 200 })
   assert.equal(parseProcStat('garbage'), null)
+})
+
+test('CPU vulnerabilities: the forms the kernel writes', () => {
+  const forms: Record<ReturnType<typeof cpuVulnerability>, string[]> = {
+    'not-affected': ['Not affected\n'],
+    vulnerable: [
+      'Vulnerable\n',
+      'Vulnerable: Clear CPU buffers attempted, no microcode; SMT vulnerable\n',
+      'Vulnerable: eIBRS with unprivileged eBPF\n',
+      'KVM: Vulnerable\n',
+      'Processor vulnerable\n',
+    ],
+    mitigated: [
+      'Mitigation: Clear CPU buffers; SMT vulnerable\n',
+      'Mitigation: PTE Inversion; VMX: vulnerable\n',
+      'Mitigation: Vulnerable, KVM: Not affected\n',
+      'KVM: Mitigation: VMX disabled\n',
+      'KVM: Mitigation: Split huge pages\n',
+    ],
+    unknown: ['Unknown: No mitigations\n', 'Unknown: Dependent on hypervisor status\n', 'Unknown (XEN PV detected, hypervisor mitigation required)\n', ''],
+  }
+  for (const [state, texts] of Object.entries(forms)) for (const t of texts) assert.equal(cpuVulnerability(t), state, t)
 })
 
 test('parsePasswd maps uids to names', () => {
