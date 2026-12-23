@@ -27,7 +27,8 @@ export function useAttention() {
   return {
     loaded: !!apps.data,
     checked: !!(apps.data && appUpdates.data && software.data && packages.data && summary.data && smart.data),
-    failedCheck: !!(apps.error || appUpdates.error || software.error || packages.error || summary.error || smart.error),
+    // without apt's lists, no pending package is no news
+    failedCheck: !!(packages.data?.checkedAt === null || apps.error || appUpdates.error || software.error || packages.error || summary.error || smart.error),
     installed: services.length,
     running: services.filter(isRunning).length,
     failed,

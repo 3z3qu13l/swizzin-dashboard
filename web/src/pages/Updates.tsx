@@ -85,6 +85,8 @@ function SystemPackages() {
         <Spinner />
       ) : q.error ? (
         <ErrorNote error={q.error} />
+      ) : pkgs.length === 0 && q.data.checkedAt == null ? (
+        <Empty title="apt has no package lists yet">Run apt update over SSH. The page reads them again within 30 minutes.</Empty>
       ) : pkgs.length === 0 ? (
         <Empty title="Every system package is up to date" />
       ) : (

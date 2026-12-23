@@ -25,7 +25,16 @@ export function AppUpdates() {
   const pending = all.filter((u) => u.state === 'update')
   const unknown = all.filter((u) => u.state === 'unknown')
   const rows = filter === 'update' ? pending : filter === 'unknown' ? unknown : all
-  const checked = all.map((u) => u.checkedAt).filter((t): t is number => t != null)
+  // the oldest check of a source: for apt, when its lists were last refreshed
+  const checked = (source: AppUpdate['source']) => {
+    const times = all
+      .filter((u) => u.source === source)
+      .map((u) => u.checkedAt)
+      .filter((t): t is number => t != null)
+    return times.length ? ago(serverTime(Math.min(...times))) : null
+  }
+  const apt = checked('apt')
+  const github = checked('github')
 
   return (
     <Card>
@@ -40,7 +49,8 @@ export function AppUpdates() {
           ]}
         />
         <p className="flex-1 text-xs text-muted sm:text-right">
-          {checked.length ? `Checked ${ago(serverTime(Math.min(...checked)))}. ` : ''}apt apps without the network, GitHub releases every 6 hours.
+          {apt && `apt's lists refreshed ${apt}. `}
+          {github && `GitHub releases checked ${github}, every 6 hours.`}
         </p>
       </div>
       {q.isPending ? (
