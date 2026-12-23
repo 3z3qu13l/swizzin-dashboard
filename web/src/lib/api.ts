@@ -119,6 +119,7 @@ export interface Summary {
   }
   master: string
   reboot: { required: boolean; packages: string[]; kernel: string | null }
+  raid: Pick<RaidArray, 'name' | 'health'>[]
 }
 
 export interface Meta {
@@ -154,7 +155,8 @@ export interface Bandwidth {
 }
 
 export interface Updates {
-  checkedAt: number
+  /** when apt's lists were last refreshed; null: unknown */
+  checkedAt: number | null
   packages: { name: string; origin: string; version: string; from: string; security: boolean }[]
 }
 

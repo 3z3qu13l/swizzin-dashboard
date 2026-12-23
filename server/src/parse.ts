@@ -207,6 +207,17 @@ export function parseCpuList(text: string): number[] {
 }
 
 /**
+ * A file of /sys/devices/system/cpu/vulnerabilities. itlb_multihit puts `KVM: ` before its state, or says
+ * `Processor vulnerable` on a kernel built without KVM for Intel.
+ */
+export function cpuVulnerability(text: string): 'not-affected' | 'vulnerable' | 'mitigated' | 'unknown' {
+  const t = text.trim().replace(/^KVM: /, '')
+  if (/^Not affected/.test(t)) return 'not-affected'
+  if (/^(Vulnerable|Processor vulnerable)/.test(t)) return 'vulnerable'
+  return /^Mitigation/.test(t) ? 'mitigated' : 'unknown'
+}
+
+/**
  * The `microcode` lines of `/proc/cpuinfo`, one entry per distinct value: CPUs that disagree
  * point to a partial update. In a virtual machine (the `hypervisor` flag) the value is made up
  * by the hypervisor (0xffffffff on VMware, often 0x1 on KVM) and the host loads the real one.

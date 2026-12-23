@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAdmin, useApps, useDownloads, useLive, useMeta } from '@/lib/queries'
-import { DISK_CRITICAL, useAttention } from '@/lib/attention'
+import { useAttention } from '@/lib/attention'
 import { appUrl, listedApps } from '@/lib/apps'
 import { cn, pct, rate } from '@/lib/format'
 import { Spark } from './gauges'
@@ -248,7 +248,7 @@ function usePages() {
       label: 'System',
       icon: Server,
       count: attention.system,
-      tone: attention.fullDisks.some((d) => d.percent >= DISK_CRITICAL) ? 'bg-danger/15 text-danger' : 'bg-warn/15 text-warn',
+      tone: attention.systemDanger ? 'bg-danger/15 text-danger' : 'bg-warn/15 text-warn',
       what: 'to look at',
     },
     {

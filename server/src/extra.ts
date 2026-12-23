@@ -9,6 +9,7 @@ import { cached, inContainer, keyed, readText, run, swizzinDir, swizzinGit } fro
 import { appVersion, boxScripts, catalog, installedIds, type CatalogApp } from './apps.ts'
 import {
   compareVersions,
+  cpuVulnerability,
   jobResult,
   offlineCpus,
   parseAptList,
@@ -57,9 +58,32 @@ export const bandwidth = cached(60_000, async () => {
 
 // ---------- apt ----------
 
-export const updates = cached(30 * 60_000, async () => {
+// a failure is kept 5 minutes: apt may take its whole timeout, and every visit would start it again
+const aptTtl = (v: unknown) => (v ? 30 * 60_000 : 5 * 60_000)
+
+/**
+ * When apt last refreshed its lists, null when unknown. For each repository that answers, even with nothing new,
+ * apt gives the Release file to its own user to check the signature, then back to root: that sets the ctime. An
+ * unreachable repository leaves it alone. The mtime is the repository's own date.
+ */
+async function aptRefreshedAt(): Promise<number | null> {
+  const files = (await readdir(config.aptLists).catch(() => [])).filter((f) => /_(In)?Release$/.test(f))
+  const times = await Promise.all(
+    files.map((f) =>
+      stat(join(config.aptLists, f)).then(
+        (s) => Math.round(s.ctimeMs),
+        () => 0,
+      ),
+    ),
+  )
+  return Math.max(0, ...times) || null
+}
+
+/** null: apt failed */
+export const updates = cached(aptTtl, async () => {
+  const checkedAt = await aptRefreshedAt()
   const r = await run('apt', ['list', '--upgradable'], 60_000)
-  return { checkedAt: Date.now(), packages: parseAptList(r.stdout) }
+  return r.ok ? { checkedAt, packages: parseAptList(r.stdout) } : null
 })
 
 // ---------- swizzin and swizdash ----------
@@ -205,16 +229,18 @@ const releaseTtl = (v: unknown) => (v ? 6 * 3600_000 : 15 * 60_000)
 // key: owner/repo, from the catalog only
 const githubRelease = releaseCache(releaseTtl)
 
-// apt's own lists, refreshed by the system: no network here
-const aptPolicy = keyed(30 * 60_000, async (pkg) => {
+// apt's own lists, refreshed by the system: no network here. null: apt-cache failed
+export const aptPolicy = keyed(aptTtl, async (pkg) => {
+  const checkedAt = await aptRefreshedAt()
   const r = await run('apt-cache', ['policy', '--', pkg], 15_000)
+  if (!r.ok) return null
   const p = parseAptPolicy(r.stdout)
   // a pin can make apt's candidate older than what is installed: only a newer one is an update
   const newer = p.installed && p.candidate ? (await run('dpkg', ['--compare-versions', p.candidate, 'gt', p.installed])).ok : false
-  return { ...p, newer, at: Date.now() }
+  return { ...p, newer, checkedAt }
 })
 
-async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<AppUpdate | null> {
+export async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<AppUpdate | null> {
   const row = { id: app.id, name: app.name }
   const pkg = app.latest?.apt ?? app.version?.dpkg
   // without a way to read the installed version there is nothing to compare: not shown, rather than never checked
@@ -237,10 +263,11 @@ async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<AppUpda
     return {
       ...row,
       source: 'apt',
-      installed: p.installed,
-      available: p.candidate,
-      state: !p.installed || !p.candidate ? 'unknown' : p.newer ? 'update' : 'current',
-      checkedAt: p.at,
+      installed: p?.installed ?? null,
+      available: p?.candidate ?? null,
+      // without lists, apt gives the installed version as the newest
+      state: !p?.installed || !p.candidate || p.checkedAt == null ? 'unknown' : p.newer ? 'update' : 'current',
+      checkedAt: p?.checkedAt ?? null,
       command: `apt-get install --only-upgrade ${pkg}`,
     }
   }
@@ -275,7 +302,7 @@ export async function appUpdates(): Promise<AppUpdate[]> {
 // ---------- RAID ----------
 
 export async function raid() {
-  const text = await readText('/proc/mdstat')
+  const text = await readText(config.mdstat)
   const arrays = text ? parseMdstat(text, (await readText('/proc/mounts')) ?? '') : []
   return { available: arrays.length > 0, arrays }
 }
@@ -289,11 +316,7 @@ export const platform = cached(3600_000, async () => {
   try {
     const dir = '/sys/devices/system/cpu/vulnerabilities'
     for (const f of await readdir(dir)) {
-      const t = ((await readText(join(dir, f))) ?? '').trim()
-      vulns.push({
-        name: f,
-        state: /^Not affected/.test(t) ? 'not-affected' : /^Vulnerable/.test(t) ? 'vulnerable' : /^Mitigation/.test(t) ? 'mitigated' : 'unknown',
-      })
+      vulns.push({ name: f, state: cpuVulnerability((await readText(join(dir, f))) ?? '') })
     }
   } catch {
     // older kernels
@@ -390,13 +413,21 @@ export async function readJob(id: string, withLog = false): Promise<(Job & { log
   const meta = await readText(join(jobsDir(), `${id}.job`))
   if (!meta) return null
   const [kind, app] = meta.trim().split(' ')
-  const log = await tail(join(jobsDir(), `${id}.log`), withLog ? 200_000 : 256)
-  const result = jobResult(log, kind)
-  let state: Job['state'] = result?.state ?? 'running'
+  const readLog = () => tail(join(jobsDir(), `${id}.log`), withLog ? 200_000 : 256)
+  let log = await readLog()
+  let result = jobResult(log, kind)
+  let running = false
   if (!result) {
     const r = await run('systemctl', ['is-active', `swizdash-job-${id}.service`])
-    if (!['active', 'activating'].includes(r.stdout.trim())) state = 'failed'
+    // no answer (systemctl timed out) says nothing: the page asks again
+    running = ['active', 'activating', ''].includes(r.stdout.trim())
+    if (!running) {
+      // the job may have ended since the log was read: only a log still without a result is a failure
+      log = await readLog()
+      result = jobResult(log, kind)
+    }
   }
+  const state = result?.state ?? (running ? 'running' : 'failed')
   const exitCode = result?.exitCode ?? null
   const job: Job & { log?: string } = { id, kind, app, startedAt: Number(id.split('-')[0]) * 1000, state, exitCode }
   if (withLog) job.log = log.replace(/\[[0-9;?]*[A-Za-z]/g, '')

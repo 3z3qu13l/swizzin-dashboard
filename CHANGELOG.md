@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Disk health shows a disk whose SMART check fails as failing, in red: it showed as "unknown", in grey, and nothing warned of it.
+- The home page and the System counter warn about a disk that fails its SMART check and a RAID array that is degraded, inactive or rebuilding: both only showed in System, Health tab. The disks' SMART status is now read when the admin opens any page, at most once every 10 minutes. "Some checks could not run" shows beside the other alerts too, and "Open an app" shows the error when the app list cannot be read, instead of an empty card.
+- From the next update on, a page left open across it says so, with a Reload button, when a part of it no longer loads: opening System or Downloads left the whole page blank. A missing file under `assets/` is a 404, no longer the home page kept a year by the browser.
+- System packages shows an error when apt fails, instead of "Every system package is up to date", and says when apt has no package lists. An app installed from apt then shows as not checked, not up to date. The date shown is when apt last refreshed its lists, no longer when the page read them.
+- An install or removal that ends while the page asks for its state no longer shows as failed.
+- Restarting nginx from the page checks its config first, and refuses with nginx's own error: a broken config left nginx down, and every web app and the dashboard with it.
+- A removal that fails, or whose backup is stopped after 30 minutes, starts the app's services that were running again. A backup stopped halfway leaves no cut archive in the list.
+- A settings backup is capped at 2 GB as intended, not 4. Over 5000 bans, the Fail2Ban chart keeps the newest, not the oldest. The kernel's "KVM: Vulnerable" and "Processor vulnerable" count as vulnerable, and the states it does not know are counted as unknown.
+- The root helper limits the size of what a torrent client or a *arr app answers (32 MB for a torrent list, 64 KB for the rest), the memory used to read it, and checks the type of each value: a user could run their own program on their client's port and fill the server's memory.
+- Tests: the root helper's commands run in CI (SMART, Fail2Ban, quota, nginx restart, torrent clients, removal and backup), with stub commands.
+
 ## 0.1.33
 
 - Disk health shows a software RAID array that could not be assembled (`inactive` in `/proc/mdstat`, no level), in red, with the disks found: it was left out, and a server whose only array was down said it had no RAID. An array in `(read-only)` or `(auto-read-only)` is shown too. An Intel RST (IMSM) or DDF container, inactive by design, is left out: its arrays are listed on their own.

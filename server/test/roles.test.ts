@@ -26,11 +26,13 @@ test('the routes open to every user are the ones listed here', () => {
 })
 
 /** Starts the server on a free port with a token, a passwd and a public folder of its own; stopped after the test. */
-async function start(t: TestContext) {
+async function start(t: TestContext, env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'swizdash-roles-'))
   writeFileSync(join(dir, 'token'), 'secret')
   mkdirSync(join(dir, 'public'))
   writeFileSync(join(dir, 'public', 'index.html'), 'index')
+  mkdirSync(join(dir, 'public', 'assets'))
+  writeFileSync(join(dir, 'public', 'assets', 'app-1.js'), 'app')
   // bob is a swizzin user, guest only a name added to /etc/htpasswd by hand
   writeFileSync(
     join(dir, 'passwd'),
@@ -47,6 +49,7 @@ async function start(t: TestContext) {
       SWIZDASH_PASSWD: join(dir, 'passwd'),
       SWIZDASH_MASTER: 'admin',
       SWIZDASH_PUBLIC: join(dir, 'public'),
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -148,4 +151,44 @@ test('files outside the public folder and odd job ids are never served', async (
     assert.notEqual(await ask.raw(path), 'secret', path)
   // ids the router lets through, for readJob's own check
   for (const id of ['..', '.job', '1-install-x..', '1-install-.', 'nope']) assert.equal((await ask('GET', `/api/jobs/${id}`, 'admin')).status, 404, id)
+})
+
+test('a missing asset is a 404 that is not kept, a page of the app is index.html', async (t) => {
+  const ask = await start(t)
+  const asset = await ask('GET', '/assets/app-1.js', 'admin')
+  assert.equal(await asset.text(), 'app')
+  assert.match(asset.headers.get('cache-control') ?? '', /immutable/)
+  for (const path of ['/assets/app-0.js', '/assets/']) {
+    const missing = await ask('GET', path, 'admin')
+    assert.equal(missing.status, 404, path)
+    assert.equal(missing.headers.get('cache-control'), 'no-store', path)
+  }
+  const page = await ask('GET', '/system', 'admin')
+  assert.equal(page.status, 200)
+  assert.equal(await page.text(), 'index')
+  assert.equal(page.headers.get('cache-control'), 'no-cache')
+})
+
+test('updates answer an error the page can show when apt fails', async (t) => {
+  // no program is found: apt cannot run
+  const ask = await start(t, { PATH: tmpdir() })
+  const res = await ask('GET', '/api/updates', 'admin')
+  assert.equal(res.status, 409)
+  assert.match(((await res.json()) as { error: string }).error, /^apt could not list the updates/)
+})
+
+test('the summary has the name and health of every RAID array', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-mdstat-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mdstat = join(dir, 'mdstat')
+  writeFileSync(
+    mdstat,
+    'Personalities : [raid1]\nmd0 : active raid1 sdb1[1] sda1[0]\n      1000 blocks [2/2] [UU]\n\nmd1 : active raid1 sda2[0]\n      1000 blocks [2/1] [U_]\n\nunused devices: <none>\n',
+  )
+  const ask = await start(t, { SWIZDASH_MDSTAT: mdstat })
+  const summary = (await (await ask('GET', '/api/summary', 'admin')).json()) as { raid: unknown }
+  assert.deepEqual(summary.raid, [
+    { name: 'md0', health: 'healthy' },
+    { name: 'md1', health: 'degraded' },
+  ])
 })

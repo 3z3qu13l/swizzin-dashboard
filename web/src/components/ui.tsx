@@ -1,7 +1,7 @@
 // Small shared components: buttons, cards, dialogs, menus, pager, sortable headers, status dots.
 
 import { Dialog as D, DropdownMenu as M } from 'radix-ui'
-import { ArrowDown, ArrowUp, ChevronsUpDown, Copy, Loader2, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Copy, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import { Children, isValidElement, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cn } from '@/lib/format'
 import type { Sort } from '@/lib/hooks'
@@ -196,6 +196,20 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function ErrorNote({ error }: { error: unknown }) {
   return <p className="px-5 py-4 text-sm text-danger">{error instanceof Error ? error.message : 'Something went wrong'}</p>
+}
+
+/** In place of a page or a card whose file could not load (see lazyPart). */
+export function LoadFailed() {
+  return (
+    <Card>
+      <Empty title="This part could not load">
+        <p>A new version of swizdash may have been installed, or the server did not answer. Reload the page to try again.</p>
+        <Button size="sm" className="mt-3" onClick={() => window.location.reload()}>
+          <RefreshCw className="size-3.5" /> Reload
+        </Button>
+      </Empty>
+    </Card>
+  )
 }
 
 // The dialogs open from state, not from a Radix trigger, so Radix has no button to give the

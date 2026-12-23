@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ExternalLink, LayoutGrid } from 'lucide-react'
 import { useApps, useMeta, useQuota } from '@/lib/queries'
@@ -6,14 +6,15 @@ import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl, isRunning } from '@/lib/apps'
 import { bytes } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
+import { lazyPart } from '@/lib/lazyPart'
 import { AppIcon } from '@/components/AppIcon'
-import { Board, Card, CardHead, Empty, Spinner } from '@/components/ui'
+import { Board, Card, CardHead, Empty, ErrorNote, Spinner } from '@/components/ui'
 import { DownloadsSummary, Overview, Resources, Storage } from './Overview'
 import { Software } from './Updates'
 
 // the charts library loads only where a chart shows
-const Traffic = lazy(() => import('./SystemCharts').then((m) => ({ default: m.BandwidthChart })))
-const Load = lazy(() => import('./SystemCharts').then((m) => ({ default: m.HistoryCharts })))
+const Traffic = lazyPart(() => import('./SystemCharts').then((m) => m.BandwidthChart))
+const Load = lazyPart(() => import('./SystemCharts').then((m) => m.HistoryCharts))
 
 function Chip({ to, tone, children }: { to: string; tone: 'danger' | 'info' | 'warn'; children: React.ReactNode }) {
   const tones = { danger: 'border-danger/40 bg-danger/10', info: 'border-info/40 bg-info/10', warn: 'border-warn/40 bg-warn/10' }
@@ -36,7 +37,9 @@ function OpenApps() {
       <CardHead icon={<LayoutGrid className="size-4" />} title="Open an app" hint={apps.data ? `${list.length} running with a web page` : undefined} />
       {apps.isPending ? (
         <Spinner />
-      ) : apps.data && list.length === 0 ? (
+      ) : !apps.data ? (
+        <ErrorNote error={apps.error} />
+      ) : list.length === 0 ? (
         <Empty title="No running app has a web page" />
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2 px-5 pb-5">
@@ -107,7 +110,7 @@ function AdminHome() {
   const meta = useMeta()
   const a = useAttention()
   const layout = useLayout()
-  const things = a.failed.length + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0) + (a.reboot ? 1 : 0) + a.fullDisks.length
+  const things = a.failed.length + a.system + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0)
   if (mode === 'packages') return <Navigate to="/apps?show=available" replace />
   if (mode === 'updates') return <Navigate to="/apps?show=updates" replace />
   return (
@@ -117,12 +120,11 @@ function AdminHome() {
         <p className="mt-1 text-sm text-muted">
           {a.loaded ? `${a.running} of ${a.installed} apps are running. ` : ''}
           {things > 0
-            ? `${things === 1 ? 'One thing needs' : `${things} things need`} a look.`
-            : a.failedCheck
-              ? 'Some checks could not run.'
-              : a.checked
-                ? 'No app or update needs a look.'
-                : ''}
+            ? `${things === 1 ? 'One thing needs' : `${things} things need`} a look. `
+            : a.checked && !a.failedCheck
+              ? 'No alert on the apps, updates or disks.'
+              : ''}
+          {a.failedCheck && 'Some checks could not run.'}
         </p>
       </div>
       {things > 0 && (
@@ -130,6 +132,16 @@ function AdminHome() {
           {a.failed.map((f) => (
             <Chip key={f.id} to="/apps?show=stopped" tone="danger">
               <span className="size-2 rounded-full bg-danger" /> {f.name} failed
+            </Chip>
+          ))}
+          {a.failingDisks.map((d) => (
+            <Chip key={d.device} to="/system?tab=health" tone="danger">
+              {d.device} fails its SMART check
+            </Chip>
+          ))}
+          {a.raid.map((r) => (
+            <Chip key={r.name} to="/system?tab=health" tone={r.health === 'rebuilding' ? 'warn' : 'danger'}>
+              RAID {r.name} is {r.health}
             </Chip>
           ))}
           {a.fullDisks.map((d) => (

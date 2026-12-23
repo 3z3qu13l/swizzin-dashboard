@@ -148,8 +148,9 @@ const userQuota = keyed(60_000, (user: string) => helperJson<unknown>(['user', u
 const userDownloads = keyed(60_000, (user: string) => helperJson<unknown[]>(['user', user, 'downloads'], 30_000))
 
 async function summary() {
-  const [cpu, ds, temp, freq, sys, reboot] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded()])
-  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot }
+  const [cpu, ds, temp, freq, sys, reboot, md] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded(), raid()])
+  const arrays = md.arrays.map(({ name, health }) => ({ name, health }))
+  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot, raid: arrays }
 }
 
 type Handler = (req: IncomingMessage, params: string[], url: URL, who: Who) => Promise<unknown>
@@ -187,7 +188,12 @@ route('POST', '/api/history/clear', async () => {
   return { ok: true }
 })
 route('GET', '/api/bandwidth', bandwidth)
-route('GET', '/api/updates', updates)
+route('GET', '/api/updates', async () => {
+  const u = await updates()
+  // not a 5xx: the page would ask again at once
+  if (!u) throw new HttpError(409, 'apt could not list the updates: run apt list --upgradable over SSH to see why')
+  return u
+})
 // apart from the apt list: it waits on GitHub, the page must not
 route('GET', '/api/updates/software', () => softwareUpdates(version))
 route('GET', '/api/updates/apps', () => appUpdates())
@@ -306,17 +312,18 @@ async function serveStatic(res: ServerResponse, pathname: string): Promise<void>
   let file = join(config.publicDir, rel)
   if (!file.startsWith(config.publicDir)) throw new HttpError(404, 'Not found')
   let s = await stat(file).catch(() => null)
-  // client-side routes fall back to the app shell
+  const asset = /^assets[/\\]/.test(rel)
+  // client-side routes fall back to the app shell, but not a missing asset: a page opened before an update asks for the old ones
   if (!s?.isFile()) {
+    if (asset) throw new HttpError(404, 'Not found')
     file = join(config.publicDir, 'index.html')
     s = await stat(file).catch(() => null)
     if (!s) throw new HttpError(404, 'Not found')
   }
-  const immutable = rel.startsWith('assets/')
   res.writeHead(200, {
     'content-type': types[extname(file)] ?? 'application/octet-stream',
     'content-length': s.size,
-    'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'cache-control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
   })
   // a file removed between stat and open must not crash the server
   pipeline(createReadStream(file), res, () => undefined)

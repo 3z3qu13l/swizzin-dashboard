@@ -72,9 +72,9 @@ function SystemPackages() {
       <CardHead
         icon={<Package className="size-4" />}
         title="System packages"
-        hint={q.data ? `Checked ${ago(serverTime(q.data.checkedAt))}` : undefined}
+        hint={!q.error && q.data?.checkedAt != null ? `Lists refreshed ${ago(serverTime(q.data.checkedAt))}` : undefined}
         right={
-          pkgs.length > 0 ? (
+          !q.error && pkgs.length > 0 ? (
             <Badge tone={security ? 'amber' : 'blue'}>
               {pkgs.length} pending{security ? `, ${security} security` : ''}
             </Badge>
@@ -85,6 +85,8 @@ function SystemPackages() {
         <Spinner />
       ) : q.error ? (
         <ErrorNote error={q.error} />
+      ) : pkgs.length === 0 && q.data.checkedAt == null ? (
+        <Empty title="apt has no package lists yet">Run apt update over SSH. The page reads them again within 30 minutes.</Empty>
       ) : pkgs.length === 0 ? (
         <Empty title="Every system package is up to date" />
       ) : (

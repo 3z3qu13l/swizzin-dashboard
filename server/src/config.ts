@@ -30,6 +30,10 @@ export const config = {
   helper: process.env.SWIZDASH_HELPER ?? '/usr/local/sbin/swizdash-helper',
   /** the accounts: a swizzin user has its home in /home/<name> */
   passwd: process.env.SWIZDASH_PASSWD ?? '/etc/passwd',
+  /** the package lists `apt update` downloads */
+  aptLists: process.env.SWIZDASH_APT_LISTS ?? '/var/lib/apt/lists',
+  /** the kernel's software RAID arrays */
+  mdstat: process.env.SWIZDASH_MDSTAT ?? '/proc/mdstat',
   /** the swizzin master, set by the systemd unit */
   master: process.env.SWIZDASH_MASTER ?? '',
   /** shared secret nginx adds to every request (file in SWIZDASH_TOKEN_FILE), other local processes do not know it */
