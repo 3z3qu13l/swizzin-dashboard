@@ -306,17 +306,18 @@ async function serveStatic(res: ServerResponse, pathname: string): Promise<void>
   let file = join(config.publicDir, rel)
   if (!file.startsWith(config.publicDir)) throw new HttpError(404, 'Not found')
   let s = await stat(file).catch(() => null)
-  // client-side routes fall back to the app shell
+  const asset = /^assets[/\\]/.test(rel)
+  // client-side routes fall back to the app shell, but not a missing asset: a page opened before an update asks for the old ones
   if (!s?.isFile()) {
+    if (asset) throw new HttpError(404, 'Not found')
     file = join(config.publicDir, 'index.html')
     s = await stat(file).catch(() => null)
     if (!s) throw new HttpError(404, 'Not found')
   }
-  const immutable = rel.startsWith('assets/')
   res.writeHead(200, {
     'content-type': types[extname(file)] ?? 'application/octet-stream',
     'content-length': s.size,
-    'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'cache-control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
   })
   // a file removed between stat and open must not crash the server
   pipeline(createReadStream(file), res, () => undefined)

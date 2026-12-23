@@ -31,6 +31,8 @@ async function start(t: TestContext) {
   writeFileSync(join(dir, 'token'), 'secret')
   mkdirSync(join(dir, 'public'))
   writeFileSync(join(dir, 'public', 'index.html'), 'index')
+  mkdirSync(join(dir, 'public', 'assets'))
+  writeFileSync(join(dir, 'public', 'assets', 'app-1.js'), 'app')
   // bob is a swizzin user, guest only a name added to /etc/htpasswd by hand
   writeFileSync(
     join(dir, 'passwd'),
@@ -148,4 +150,20 @@ test('files outside the public folder and odd job ids are never served', async (
     assert.notEqual(await ask.raw(path), 'secret', path)
   // ids the router lets through, for readJob's own check
   for (const id of ['..', '.job', '1-install-x..', '1-install-.', 'nope']) assert.equal((await ask('GET', `/api/jobs/${id}`, 'admin')).status, 404, id)
+})
+
+test('a missing asset is a 404 that is not kept, a page of the app is index.html', async (t) => {
+  const ask = await start(t)
+  const asset = await ask('GET', '/assets/app-1.js', 'admin')
+  assert.equal(await asset.text(), 'app')
+  assert.match(asset.headers.get('cache-control') ?? '', /immutable/)
+  for (const path of ['/assets/app-0.js', '/assets/']) {
+    const missing = await ask('GET', path, 'admin')
+    assert.equal(missing.status, 404, path)
+    assert.equal(missing.headers.get('cache-control'), 'no-store', path)
+  }
+  const page = await ask('GET', '/system', 'admin')
+  assert.equal(page.status, 200)
+  assert.equal(await page.text(), 'index')
+  assert.equal(page.headers.get('cache-control'), 'no-cache')
 })
