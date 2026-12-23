@@ -8,7 +8,7 @@ import { bytes } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
 import { lazyPart } from '@/lib/lazyPart'
 import { AppIcon } from '@/components/AppIcon'
-import { Board, Card, CardHead, Empty, Spinner } from '@/components/ui'
+import { Board, Card, CardHead, Empty, ErrorNote, Spinner } from '@/components/ui'
 import { DownloadsSummary, Overview, Resources, Storage } from './Overview'
 import { Software } from './Updates'
 
@@ -37,7 +37,9 @@ function OpenApps() {
       <CardHead icon={<LayoutGrid className="size-4" />} title="Open an app" hint={apps.data ? `${list.length} running with a web page` : undefined} />
       {apps.isPending ? (
         <Spinner />
-      ) : apps.data && list.length === 0 ? (
+      ) : !apps.data ? (
+        <ErrorNote error={apps.error} />
+      ) : list.length === 0 ? (
         <Empty title="No running app has a web page" />
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2 px-5 pb-5">
@@ -118,12 +120,11 @@ function AdminHome() {
         <p className="mt-1 text-sm text-muted">
           {a.loaded ? `${a.running} of ${a.installed} apps are running. ` : ''}
           {things > 0
-            ? `${things === 1 ? 'One thing needs' : `${things} things need`} a look.`
-            : a.failedCheck
-              ? 'Some checks could not run.'
-              : a.checked
-                ? 'No app or update needs a look.'
-                : ''}
+            ? `${things === 1 ? 'One thing needs' : `${things} things need`} a look. `
+            : a.checked && !a.failedCheck
+              ? 'No app or update needs a look.'
+              : ''}
+          {a.failedCheck && 'Some checks could not run.'}
         </p>
       </div>
       {things > 0 && (
