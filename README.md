@@ -114,7 +114,7 @@ nginx, systemd, sudo and the pinned release are set up by swizzin: `sources/func
 ```
 npm ci --prefix web
 npm run check      # types, lint, formatting
-npm test           # server unit tests
+npm test           # server and root helper tests (the helper's run on Linux only)
 npm run build      # web app in dist/public
 npm run package    # dist/swizdash.tar.gz
 ```
