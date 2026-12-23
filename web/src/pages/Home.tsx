@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ExternalLink, LayoutGrid } from 'lucide-react'
 import { useApps, useMeta, useQuota } from '@/lib/queries'
@@ -6,14 +6,15 @@ import { DISK_CRITICAL, useAttention } from '@/lib/attention'
 import { appUrl, isRunning } from '@/lib/apps'
 import { bytes } from '@/lib/format'
 import { useLayout } from '@/lib/layout'
+import { lazyPart } from '@/lib/lazyPart'
 import { AppIcon } from '@/components/AppIcon'
 import { Board, Card, CardHead, Empty, Spinner } from '@/components/ui'
 import { DownloadsSummary, Overview, Resources, Storage } from './Overview'
 import { Software } from './Updates'
 
 // the charts library loads only where a chart shows
-const Traffic = lazy(() => import('./SystemCharts').then((m) => ({ default: m.BandwidthChart })))
-const Load = lazy(() => import('./SystemCharts').then((m) => ({ default: m.HistoryCharts })))
+const Traffic = lazyPart(() => import('./SystemCharts').then((m) => m.BandwidthChart))
+const Load = lazyPart(() => import('./SystemCharts').then((m) => m.HistoryCharts))
 
 function Chip({ to, tone, children }: { to: string; tone: 'danger' | 'info' | 'warn'; children: React.ReactNode }) {
   const tones = { danger: 'border-danger/40 bg-danger/10', info: 'border-info/40 bg-info/10', warn: 'border-warn/40 bg-warn/10' }
