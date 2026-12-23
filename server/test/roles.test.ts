@@ -26,7 +26,7 @@ test('the routes open to every user are the ones listed here', () => {
 })
 
 /** Starts the server on a free port with a token, a passwd and a public folder of its own; stopped after the test. */
-async function start(t: TestContext) {
+async function start(t: TestContext, env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'swizdash-roles-'))
   writeFileSync(join(dir, 'token'), 'secret')
   mkdirSync(join(dir, 'public'))
@@ -49,6 +49,7 @@ async function start(t: TestContext) {
       SWIZDASH_PASSWD: join(dir, 'passwd'),
       SWIZDASH_MASTER: 'admin',
       SWIZDASH_PUBLIC: join(dir, 'public'),
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -166,4 +167,12 @@ test('a missing asset is a 404 that is not kept, a page of the app is index.html
   assert.equal(page.status, 200)
   assert.equal(await page.text(), 'index')
   assert.equal(page.headers.get('cache-control'), 'no-cache')
+})
+
+test('updates answer an error the page can show when apt fails', async (t) => {
+  // no program is found: apt cannot run
+  const ask = await start(t, { PATH: tmpdir() })
+  const res = await ask('GET', '/api/updates', 'admin')
+  assert.equal(res.status, 409)
+  assert.match(((await res.json()) as { error: string }).error, /^apt could not list the updates/)
 })

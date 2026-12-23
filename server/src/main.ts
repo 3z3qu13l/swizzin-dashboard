@@ -187,7 +187,12 @@ route('POST', '/api/history/clear', async () => {
   return { ok: true }
 })
 route('GET', '/api/bandwidth', bandwidth)
-route('GET', '/api/updates', updates)
+route('GET', '/api/updates', async () => {
+  const u = await updates()
+  // not a 5xx: the page would ask again at once
+  if (!u) throw new HttpError(409, 'apt could not list the updates: run apt list --upgradable over SSH to see why')
+  return u
+})
 // apart from the apt list: it waits on GitHub, the page must not
 route('GET', '/api/updates/software', () => softwareUpdates(version))
 route('GET', '/api/updates/apps', () => appUpdates())
