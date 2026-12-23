@@ -110,7 +110,7 @@ function AdminHome() {
   const meta = useMeta()
   const a = useAttention()
   const layout = useLayout()
-  const things = a.failed.length + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0) + (a.reboot ? 1 : 0) + a.fullDisks.length
+  const things = a.failed.length + a.system + (a.apps2update ? 1 : 0) + (a.self ? 1 : 0) + (a.pkgs ? 1 : 0)
   if (mode === 'packages') return <Navigate to="/apps?show=available" replace />
   if (mode === 'updates') return <Navigate to="/apps?show=updates" replace />
   return (
@@ -122,7 +122,7 @@ function AdminHome() {
           {things > 0
             ? `${things === 1 ? 'One thing needs' : `${things} things need`} a look. `
             : a.checked && !a.failedCheck
-              ? 'No app or update needs a look.'
+              ? 'No alert on the apps, updates or disks.'
               : ''}
           {a.failedCheck && 'Some checks could not run.'}
         </p>
@@ -132,6 +132,16 @@ function AdminHome() {
           {a.failed.map((f) => (
             <Chip key={f.id} to="/apps?show=stopped" tone="danger">
               <span className="size-2 rounded-full bg-danger" /> {f.name} failed
+            </Chip>
+          ))}
+          {a.failingDisks.map((d) => (
+            <Chip key={d.device} to="/system?tab=health" tone="danger">
+              {d.device} fails its SMART check
+            </Chip>
+          ))}
+          {a.raid.map((r) => (
+            <Chip key={r.name} to="/system?tab=health" tone={r.health === 'rebuilding' ? 'warn' : 'danger'}>
+              RAID {r.name} is {r.health}
             </Chip>
           ))}
           {a.fullDisks.map((d) => (

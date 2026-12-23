@@ -119,6 +119,7 @@ export interface Summary {
   }
   master: string
   reboot: { required: boolean; packages: string[]; kernel: string | null }
+  raid: Pick<RaidArray, 'name' | 'health'>[]
 }
 
 export interface Meta {
