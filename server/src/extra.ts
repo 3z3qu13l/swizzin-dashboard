@@ -387,13 +387,21 @@ export async function readJob(id: string, withLog = false): Promise<(Job & { log
   const meta = await readText(join(jobsDir(), `${id}.job`))
   if (!meta) return null
   const [kind, app] = meta.trim().split(' ')
-  const log = await tail(join(jobsDir(), `${id}.log`), withLog ? 200_000 : 256)
-  const result = jobResult(log, kind)
-  let state: Job['state'] = result?.state ?? 'running'
+  const readLog = () => tail(join(jobsDir(), `${id}.log`), withLog ? 200_000 : 256)
+  let log = await readLog()
+  let result = jobResult(log, kind)
+  let running = false
   if (!result) {
     const r = await run('systemctl', ['is-active', `swizdash-job-${id}.service`])
-    if (!['active', 'activating'].includes(r.stdout.trim())) state = 'failed'
+    // no answer (systemctl timed out) says nothing: the page asks again
+    running = ['active', 'activating', ''].includes(r.stdout.trim())
+    if (!running) {
+      // the job may have ended since the log was read: only a log still without a result is a failure
+      log = await readLog()
+      result = jobResult(log, kind)
+    }
   }
+  const state = result?.state ?? (running ? 'running' : 'failed')
   const exitCode = result?.exitCode ?? null
   const job: Job & { log?: string } = { id, kind, app, startedAt: Number(id.split('-')[0]) * 1000, state, exitCode }
   if (withLog) job.log = log.replace(/\[[0-9;?]*[A-Za-z]/g, '')
