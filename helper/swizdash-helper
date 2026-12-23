@@ -195,7 +195,7 @@ cmd_appinfo() {
         if [[ $port =~ ^[0-9]{1,5}$ && $base =~ ^([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$ && -n $key ]] && listens_as "$user" "$port"; then
             base=${base:+/$base}
             # secrets never go in arguments: any local user can read them in ps
-            version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | jq -r '.version // empty' 2> /dev/null)
+            version=$(printf 'X-Api-Key: %s\n' "$key" | curl -fsS -m 5 -H @- "http://127.0.0.1:${port}${base}/api/${api}/system/status" 2> /dev/null | head -c 64K | jq -r '.version // empty' 2> /dev/null)
         fi
     fi
     # a checkout belongs to another user: git runs as its owner, so the owner's .git/config
@@ -462,14 +462,21 @@ curl_auth() {
 
 # Every client's torrents become {name, status, progress (0 to 1), size, ratio, down, up},
 # summed up here into one object per client and user. At most 1000 torrents are listed.
+# The types are checked first: in jq a text times a number repeats the text, so 1 KB from a user could become 600 MB.
 summarize() {
     cat << 'JQ'
+def text($max): if type == "string" then .[:$max] else "" end;
+def num: if type == "number" then . else 0 end;
 def summarize($client; $user; $folder):
-  map(.name //= "")
+  map({
+    name: (.name | text(300)),
+    status: (.status | if IN("downloading", "seeding", "queued", "checking", "stopped") then . else "error" end),
+    size: (.size | num), progress: (.progress | num), ratio: (.ratio | num), down: (.down | num), up: (.up | num)
+  })
   | {
     client: $client,
     user: $user,
-    folder: (if $folder == "" then null else $folder end),
+    folder: ($folder | text(4096) | if . == "" then null else . end),
     down: (map(.down) | add // 0),
     up: (map(.up) | add // 0),
     total: length,
@@ -487,12 +494,13 @@ JQ
 # after a failed login (password changed in qBittorrent), wait an hour before trying again
 qbt_mark=/run/swizdash-qbt-failed
 
-# torrents of one user, client by client
+# Torrents of one user, client by client. The user can answer in place of their client: each answer is cut at 64 KB,
+# 32 MB for a torrent list, and only its first JSON value is read. A list cut short is not valid JSON and gives nothing.
 user_downloads() {
     local u=$1 pass port sid folder jar reply
     pass=$(_get_user_password "$u")
     if [[ -S /var/run/${u}/.rtorrent.sock ]]; then
-        timeout 6 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' |
+        timeout 6 setpriv --reuid="$u" --regid="$(id -g -- "$u")" --init-groups --reset-env -- python3 - "/var/run/${u}/.rtorrent.sock" 2> /dev/null << 'PY' | head -c 32M |
 import json, socket, sys, xmlrpc.client
 
 def call(method, *params):
@@ -525,7 +533,7 @@ for name, state, complete, active, hashing, message, size, done, ratio, down, up
     items.append({"name": name, "status": status, "progress": done / size if size else 0, "size": size, "ratio": ratio / 1000, "down": down, "up": up})
 print(json.dumps({"folder": call("directory.default"), "items": items}))
 PY
-            jq -c --arg u "$u" "$(summarize) .folder as \$f | .items | summarize(\"rtorrent\"; \$u; \$f)"
+            jq -nc --arg u "$u" "$(summarize) first(inputs) | .folder as \$f | .items | summarize(\"rtorrent\"; \$u; \$f)"
     fi
     [[ -n $pass ]] || return 0
     if systemctl is-active -q "qbittorrent@${u}" && [[ -z $(find "${qbt_mark}-${u}" -mmin -60 2> /dev/null) ]]; then
@@ -534,15 +542,15 @@ PY
             awk -F= '/^\[/ {s = $0} (s == "[Preferences]" && $1 ~ /^WebUI.Port$/) || (s == "[WebUI]" && $1 == "Port") {print $2; exit}')
         if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             reply=$(printf '%s' "$pass" | curl -sS -m 3 -i -H "Referer: http://127.0.0.1:${port}" --data-urlencode "username=${u}" --data-urlencode "password@-" \
-                "http://127.0.0.1:${port}/api/v2/auth/login" 2> /dev/null)
+                "http://127.0.0.1:${port}/api/v2/auth/login" 2> /dev/null | head -c 64K)
             # the cookie is SID up to 5.2, QBT_SID_<port> since 5.3
             sid=$(grep -m1 -oiP 'set-cookie:\s*\K(QBT_)?SID(_[0-9]+)?=[^;\s]+' <<< "$reply")
             if [[ -n $sid ]]; then
                 rm -f "${qbt_mark}-${u}"
-                folder=$(printf 'cookie = "%s"\n' "$sid" | curl -fsS -m 3 -K - "http://127.0.0.1:${port}/api/v2/app/defaultSavePath" 2> /dev/null)
-                printf 'cookie = "%s"\n' "$sid" | curl -fsS -m 4 -K - "http://127.0.0.1:${port}/api/v2/torrents/info" 2> /dev/null |
-                    jq -c --arg u "$u" --arg f "$folder" "$(summarize)"'
-                        map({name, size, progress, ratio, down: .dlspeed, up: .upspeed, status: (.state as $s |
+                folder=$(printf 'cookie = "%s"\n' "$sid" | curl -fsS -m 3 -K - "http://127.0.0.1:${port}/api/v2/app/defaultSavePath" 2> /dev/null | head -c 64K)
+                printf 'cookie = "%s"\n' "$sid" | curl -fsS -m 4 -K - "http://127.0.0.1:${port}/api/v2/torrents/info" 2> /dev/null | head -c 32M |
+                    jq -nc --arg u "$u" --arg f "$folder" "$(summarize)"'
+                        first(inputs) | map({name, size, progress, ratio, down: .dlspeed, up: .upspeed, status: (.state as $s |
                             if ($s | test("^(error|missingFiles)$")) then "error"
                             elif ($s | test("^(checking|moving)")) then "checking"
                             elif ($s | test("^(paused|stopped)")) then "stopped"
@@ -561,15 +569,15 @@ PY
         port=$(read_file "$u" "/home/${u}/.config/transmission-daemon/settings.json" | jq -r '.["rpc-port"] // .rpc_port // empty' 2> /dev/null)
         if [[ $port =~ ^[0-9]+$ ]] && listens_as "$u" "$port"; then
             # the first call answers 409 with the session id to send back
-            sid=$(curl_auth "$u" "$pass" | curl -sS -m 3 -K - -i "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | grep -m1 -oiP 'X-Transmission-Session-Id:\s*\K[A-Za-z0-9]+')
+            sid=$(curl_auth "$u" "$pass" | curl -sS -m 3 -K - -i "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | head -c 64K | grep -m1 -oiP 'X-Transmission-Session-Id:\s*\K[A-Za-z0-9]+')
             if [[ -n $sid ]]; then
                 folder=$(curl_auth "$u" "$pass" | curl -fsS -m 3 -K - -H "X-Transmission-Session-Id: ${sid}" -d '{"method":"session-get","arguments":{"fields":["download-dir"]}}' \
-                    "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | jq -r '.arguments["download-dir"] // empty' 2> /dev/null)
+                    "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | head -c 64K | jq -r '.arguments["download-dir"] // empty' 2> /dev/null)
                 curl_auth "$u" "$pass" | curl -fsS -m 4 -K - -H "X-Transmission-Session-Id: ${sid}" \
                     -d '{"method":"torrent-get","arguments":{"fields":["name","status","percentDone","sizeWhenDone","uploadRatio","rateDownload","rateUpload","error"]}}' \
-                    "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null |
-                    jq -c --arg u "$u" --arg f "$folder" "$(summarize)"'
-                        .arguments.torrents
+                    "http://127.0.0.1:${port}/transmission/rpc" 2> /dev/null | head -c 32M |
+                    jq -nc --arg u "$u" --arg f "$folder" "$(summarize)"'
+                        first(inputs) | .arguments.torrents
                         | map({name, size: .sizeWhenDone, progress: .percentDone, ratio: ([.uploadRatio, 0] | max), down: .rateDownload, up: .rateUpload, status: (
                             if .error != 0 then "error"
                             elif .status == 0 then "stopped"
@@ -588,14 +596,14 @@ PY
             jar=$(mktemp)
             # the password reaches jq through the environment and curl through stdin
             if PASS=$pass jq -nc '{method: "auth.login", params: [env.PASS], id: 1}' |
-                curl -fsS -m 3 -c "$jar" -H 'Content-Type: application/json' -d @- "http://127.0.0.1:${port}/json" 2> /dev/null | jq -e '.result == true' > /dev/null 2>&1; then
+                curl -fsS -m 3 -c "$jar" -H 'Content-Type: application/json' -d @- "http://127.0.0.1:${port}/json" 2> /dev/null | head -c 64K | jq -e '.result == true' > /dev/null 2>&1; then
                 folder=$(curl -fsS -m 3 -b "$jar" -H 'Content-Type: application/json' -d '{"method":"core.get_config_value","params":["download_location"],"id":2}' \
-                    "http://127.0.0.1:${port}/json" 2> /dev/null | jq -r '.result // empty' 2> /dev/null)
+                    "http://127.0.0.1:${port}/json" 2> /dev/null | head -c 64K | jq -r '.result // empty' 2> /dev/null)
                 curl -fsS -m 4 -b "$jar" -H 'Content-Type: application/json' \
                     -d '{"method":"web.update_ui","params":[["name","state","progress","total_wanted","ratio","download_payload_rate","upload_payload_rate"],{}],"id":3}' \
-                    "http://127.0.0.1:${port}/json" 2> /dev/null |
-                    jq -c --arg u "$u" --arg f "$folder" "$(summarize)"'
-                        (.result.torrents // {}) | [.[]]
+                    "http://127.0.0.1:${port}/json" 2> /dev/null | head -c 32M |
+                    jq -nc --arg u "$u" --arg f "$folder" "$(summarize)"'
+                        first(inputs) | (.result.torrents // {}) | [.[]]
                         | map({name, size: .total_wanted, progress: (.progress / 100), ratio: ([.ratio, 0] | max), down: .download_payload_rate, up: .upload_payload_rate, status: (.state |
                             if . == "Error" then "error"
                             elif . == "Checking" or . == "Moving" then "checking"
@@ -625,8 +633,9 @@ cmd_downloads() {
     while read -r u; do
         [[ $u =~ ^[a-z_][a-z0-9_.-]*$ ]] || continue
         [[ -z $only || $u == "$only" ]] || continue
+        # 1 GB of memory per process: 32 MB of `{},` take jq 4 GB, a real list of that size about 300 MB
         # shellcheck disable=SC2016
-        timeout -k 2 20 bash -c 'user_downloads "$1"' _ "$u" > "${tmp}/${u}" &
+        timeout -k 2 20 bash -c 'ulimit -v 1048576; user_downloads "$1"' _ "$u" > "${tmp}/${u}" &
     done < <(_get_user_list)
     wait
     cat "$tmp"/* 2> /dev/null | jq -sc '.'
