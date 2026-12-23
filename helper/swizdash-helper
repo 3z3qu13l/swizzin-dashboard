@@ -421,11 +421,11 @@ cmd_fail2ban() {
             timeout 10 fail2ban-client status "$j" 2> /dev/null | jq -Rsc --arg j "$j" '{jail: $j, banned: ((capture("Banned IP list:\\s*(?<l>[^\\n]*)").l // "") | split(" ") | map(select(. != ""))), total: ((capture("Total banned:\\s*(?<n>[0-9]+)").n // "0") | tonumber), failed: ((capture("Currently failed:\\s*(?<n>[0-9]+)").n // "0") | tonumber)}'
         done
     } | jq -sc '.' > "${tmp}/jails"
-    # ban events of the last 30 days from the logs, newest log first, at most 5000
+    # ban events of the last 30 days from the logs, the 5000 newest: lines start with their date
     {
         for f in /var/log/fail2ban.log /var/log/fail2ban.log.1; do [[ -f $f ]] && cat "$f"; done
         for f in /var/log/fail2ban.log.*.gz; do [[ -f $f ]] && zcat "$f"; done
-    } 2> /dev/null | grep -P '\] Ban [0-9a-fA-F.:]+$' | head -n 5000 |
+    } 2> /dev/null | grep -P '\] Ban [0-9a-fA-F.:]+$' | sort | tail -n 5000 |
         awk -v since="$(date -d '30 days ago' '+%Y-%m-%d')" '$1 >= since {jail=$0; sub(/.*\[/, "", jail); sub(/\].*/, "", jail); print $1 "T" substr($2, 1, 8), jail, $NF}' |
         jq -Rsc 'split("\n") | map(select(. != "") | split(" ") | {at: .[0], jail: .[1], ip: .[2]})' > "${tmp}/events"
     jq -nc --slurpfile j "${tmp}/jails" --slurpfile e "${tmp}/events" '{available: true, jails: $j[0], events: $e[0]}'
