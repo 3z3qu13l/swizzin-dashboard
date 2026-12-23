@@ -52,6 +52,15 @@ check_unit() {
     echo "$base"
 }
 
+# Dies with nginx's first error unless its config is valid. nginx -t opens its logs for writing, which the
+# dashboard's sandbox forbids to this helper: systemd-run runs it outside.
+nginx_check() {
+    local out
+    out=$(systemd-run --quiet --wait --pipe --collect --property=RuntimeMaxSec=20 nginx -t 2>&1 < /dev/null) && return
+    out=$(grep -m1 -oP '\[emerg\] (\d+#\d+: )?\K.*' <<< "$out" | tr -d '\000-\037\177')
+    die "nginx left as it is, its configuration does not pass nginx -t${out:+: $out}"
+}
+
 # start, stop or restart a unit listed in the catalog
 cmd_service() {
     local action=${1:-} unit=${2:-} base
@@ -61,6 +70,8 @@ cmd_service() {
     if [[ $action == stop && $base =~ ^(swizdash|nginx)$ ]]; then
         die "refusing to stop $base"
     fi
+    # a restart with a broken config leaves nginx down, and the page with it
+    if [[ $base == nginx ]]; then nginx_check; fi
     # restarting the dashboard or nginx would cut this very request: let it answer first
     if [[ $base =~ ^(swizdash|nginx)$ ]]; then
         systemd-run --quiet --collect --on-active=2 /bin/systemctl "$action" "${unit}.service"
