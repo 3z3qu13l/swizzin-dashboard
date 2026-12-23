@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.34
 
 - Disk health shows a disk whose SMART check fails as failing, in red: it showed as "unknown", in grey, and nothing warned of it.
 - The home page and the System counter warn about a disk that fails its SMART check and a RAID array that is degraded, inactive or rebuilding: both only showed in System, Health tab. The disks' SMART status is now read when the admin opens any page, at most once every 10 minutes. "Some checks could not run" shows beside the other alerts too, and "Open an app" shows the error when the app list cannot be read, instead of an empty card.
