@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- Dependencies: radix-ui 1.9.1, react-router 8.5.5, lucide-react 1.94.0, @tanstack/react-query 5.108.9, vite 8.4.5, typescript 7.1.2.
+
 ## 0.1.34
 
 - Disk health shows a disk whose SMART check fails as failing, in red: it showed as "unknown", in grey, and nothing warned of it.
