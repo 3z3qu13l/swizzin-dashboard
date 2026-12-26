@@ -296,12 +296,15 @@ function PowerDialog({ action, onClose }: { action: 'reboot' | 'poweroff' | null
   const isBack = rebooted(back.data)
   const now = useNow(5000)
   const late = m.isSuccess && !isBack && now - m.submittedAt > 5 * 60_000
+  // the version, not the whole answer: its boot time moves by a few milliseconds at each request, and reading everything
+  // again reads it too, without end
+  const version = back.data?.version
   useEffect(() => {
     if (!isBack) return
     // another swizdash version came up with the server: its page files have new names
-    if (back.data?.version !== m.data?.version) window.location.reload()
+    if (version !== m.data?.version) window.location.reload()
     else void qc.invalidateQueries()
-  }, [isBack, back.data, m.data, qc])
+  }, [isBack, version, m.data, qc])
   const word = action ?? ''
   const label = action === 'reboot' ? 'Restart the server' : 'Shut down the server'
   return (
@@ -381,10 +384,18 @@ export function SystemDashboard() {
       get<{ apps: { id: string; installed: boolean; status: string; version: string | null }[] }>('/api/apps'),
     ])
     // the text is pasted in public: no server name and no account name (the master's is also the SSH and sudo
-    // account), which a disk mounted in a home, or a ZFS root's rpool/USERDATA/<user>_…, would carry too
-    const { master: _master, os, disks, ...rest } = summary
-    const { hostname: _hostname, ...system } = os
-    const anon = (s: string) => s.replace(/\/home\/[^/]+/g, '/home/<user>').replace(/USERDATA\/[^/\s]+/g, 'USERDATA/<user>')
+    // account), which a disk mounted in a home, or a ZFS root's rpool/USERDATA/<user>_…, would carry too. Debian's
+    // installer names an LVM volume after the server
+    const { master, os, disks, ...rest } = summary
+    const { hostname, ...system } = os
+    const anon = (s: string) =>
+      [master, hostname].reduce(
+        (t, name) => (name ? t.replaceAll(name, '<name>') : t),
+        s
+          .replace(/\/(home|media)\/[^/]+/g, '/$1/<user>')
+          .replace(/USERDATA\/[^/\s]+/g, 'USERDATA/<user>')
+          .replace(/^\/dev\/mapper\/.+/, '/dev/mapper/<volume>'),
+      )
     return JSON.stringify(
       {
         swizdash: meta.data?.version,
