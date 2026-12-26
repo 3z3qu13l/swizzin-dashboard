@@ -14,6 +14,12 @@ die() {
     exit 2
 }
 
+# What was asked was tried and failed: another exit code than die's refusal, the dashboard tells them apart
+fail() {
+    echo "swizdash-helper: $*" >&2
+    exit 1
+}
+
 master() { cut -d: -f1 < /root/.master.info; }
 
 # swizzin users, one per line
@@ -77,7 +83,12 @@ cmd_service() {
         systemd-run --quiet --collect --on-active=2 /bin/systemctl "$action" "${unit}.service"
         return
     fi
-    systemctl "$action" "${unit}.service"
+    local out
+    if ! out=$(systemctl "$action" "${unit}.service" 2>&1); then
+        # a unit file changed without daemon-reload puts a warning before the reason
+        out=$(grep -v '^Warning:' <<< "$out" | head -n 1 | tr -d '\000-\037\177')
+        fail "${out:-systemctl could not $action ${unit}} (its logs may say why)"
+    fi
 }
 
 # The last 100 lines of a catalog unit's journal, with its state and how often systemd restarted it.
@@ -89,12 +100,13 @@ cmd_journal() {
     lines=$(timeout 10 journalctl --unit="${unit}.service" --lines=100 --output=short-iso --no-pager --quiet 2> /dev/null |
         tail -c 200000 | sed -E 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | tr -d '\000-\010\013-\037\177')
     rc=$?
-    jq -n --arg unit "$unit" --arg state "$state" --arg lines "$lines" --argjson timedOut "$([[ $rc == 124 ]] && echo true || echo false)" '
+    # the lines go through stdin: any local user can read an argument in ps, and Linux caps one at 128 KB
+    printf '%s' "$lines" | jq -Rs --arg unit "$unit" --arg state "$state" --argjson timedOut "$([[ $rc == 124 ]] && echo true || echo false)" '
         ($state | split("\n") | map(select(contains("="))) | map(split("=") | {(.[0]): (.[1:] | join("="))}) | add // {}) as $s |
         {unit: $unit, active: ($s.ActiveState // null), sub: ($s.SubState // null),
          since: (if ($s.ActiveEnterTimestamp // "") == "" then null else $s.ActiveEnterTimestamp end),
          restarts: (($s.NRestarts // "0") | tonumber? // 0),
-         timedOut: $timedOut, lines: ($lines | split("\n") | map(select(. != "")))}'
+         timedOut: $timedOut, lines: (split("\n") | map(select(. != "")))}'
 }
 
 # Runs a command as a swizzin user. setpriv opens no PAM session, so the polling
@@ -254,6 +266,8 @@ cmd_backup() {
     local app=${1:-} stamp owner list size free reserve file ok=1
     local -a active=() files=() owners=()
     valid_app "$app"
+    # never removed from the page, and stopping nginx or swizdash for the copy would cut the page
+    if [[ $(app_field "$app" '.core') == true ]]; then die "${app} is managed with box only"; fi
     list=$(backup_paths "$app")
     if [[ -z $list ]]; then
         echo "[swizdash] ${app} has no settings the page knows of: nothing saved"
@@ -320,6 +334,13 @@ cmd_backups() {
         jq -Rsc 'split("\n") | map(select(. != "") | split(" ") | {at: (.[0] | tonumber | floor), size: (.[1] | tonumber), name: .[2]})'
 }
 
+# Whether an install or a removal started from the page is running
+job_running() { systemctl list-units --plain --no-legend --state=activating,active 'swizdash-job-*' | grep -q .; }
+
+# Whether box installs, removes or upgrades an app. Root's processes only: any local user can start one with this
+# in its command line
+box_running() { pgrep -u root -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; }
+
 # Installs or removes an app in the background with box, one job at a time.
 cmd_job() {
     local kind=${1:-} app=${2:-} id
@@ -338,13 +359,8 @@ cmd_job() {
     # two requests at the same moment must not both pass the checks below
     exec 9> /run/swizdash-helper.lock
     flock -n 9 || die "another install or removal is starting"
-    if systemctl list-units --plain --no-legend --state=activating,active 'swizdash-job-*' | grep -q .; then
-        die "another install or removal is running"
-    fi
-    # root's only: any local user can start a process with this in its command line
-    if pgrep -u root -f '/usr/local/bin/swizzin/(install|remove|upgrade)/' > /dev/null; then
-        die "box is already running on the server"
-    fi
+    if job_running; then die "another install or removal is running"; fi
+    if box_running; then die "box is already running on the server"; fi
     # what the backup or box stops, started again at the end of a removal that leaves the app installed
     [[ $kind == remove ]] && mapfile -t running < <(running_units "$app")
     mkdir -p "$jobs_dir"
@@ -364,7 +380,7 @@ cmd_job() {
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c 'app=$1; shift; if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$app"; then rc=1; else SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$app"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; fi; [[ -f /install/.$app.lock ]] && l=1 || l=0; ((l && $#)) && timeout 2m systemctl start "$@"; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" "${running[@]}" || die "could not start the job"
+        /bin/bash -c 'app=$1; shift; if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$app"; then rc=1; else SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$app"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; fi; [[ -f /install/.$app.lock ]] && l=1 || l=0; ((l && $#)) && timeout 2m systemctl start "$@"; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" "${running[@]}" || fail "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done
@@ -428,7 +444,7 @@ cmd_fail2ban() {
     } 2> /dev/null | grep -P '\] Ban [0-9a-fA-F.:]+$' | sort | tail -n 5000 |
         awk -v since="$(date -d '30 days ago' '+%Y-%m-%d')" '$1 >= since {jail=$0; sub(/.*\[/, "", jail); sub(/\].*/, "", jail); print $1 "T" substr($2, 1, 8), jail, $NF}' |
         jq -Rsc 'split("\n") | map(select(. != "") | split(" ") | {at: .[0], jail: .[1], ip: .[2]})' > "${tmp}/events"
-    jq -nc --slurpfile j "${tmp}/jails" --slurpfile e "${tmp}/events" '{available: true, jails: $j[0], events: $e[0]}'
+    jq -nc --slurpfile j "${tmp}/jails" --slurpfile e "${tmp}/events" '{available: true, jails: $j[0], events: $e[0], capped: ($e[0] | length >= 5000)}'
     rm -rf "$tmp"
 }
 
@@ -647,8 +663,10 @@ cmd_power() {
         reboot | poweroff) ;;
         *) die "invalid power action" ;;
     esac
+    # stopped halfway, apt leaves packages half installed
+    if job_running || box_running; then die "box is installing, removing or upgrading an app: wait for its end, or run systemctl $1 over SSH"; fi
     # a few seconds so the dashboard can answer first
-    systemd-run --quiet --collect --on-active=5 /bin/systemctl "$1"
+    systemd-run --quiet --collect --on-active=5 /bin/systemctl "$1" || fail "systemd could not schedule it"
     echo "scheduled"
 }
 
