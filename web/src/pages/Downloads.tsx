@@ -52,8 +52,11 @@ export function Downloads() {
   const [text, setText] = useState('')
   const list = useMemo(() => q.data ?? [], [q.data])
   const s = params.get('status')
-  const status = s && s in statusLabel ? (s as TorrentStatus) : null
-  const client = params.get('client')
+  // an inherited key (constructor) is not a status
+  const status = s && Object.hasOwn(statusLabel, s) ? (s as TorrentStatus) : null
+  // a client that is gone filters nothing
+  const c = params.get('client')
+  const client = list.some((d) => downloadKey(d) === c) ? c : null
   const severalUsers = new Set(list.map((d) => d.user)).size > 1
 
   const picked = client ? list.filter((d) => downloadKey(d) === client) : list
@@ -117,7 +120,7 @@ export function Downloads() {
       ) : !q.data ? (
         <ErrorNote error={q.error} />
       ) : list.length === 0 ? (
-        <Empty title="No torrent client is running" />
+        <Empty title="No torrent client is running, or none answered" />
       ) : rows.length === 0 ? (
         <Empty title={picked.every((d) => d.total === 0) ? 'No torrent in this client' : 'No torrent matches'} />
       ) : (
@@ -168,9 +171,10 @@ export function Downloads() {
             </table>
           </div>
           <Pager {...pager} />
-          {list.some((d) => d.truncated) && <p className="px-5 pb-3 text-xs text-muted">A client lists only its first 1000 torrents.</p>}
         </>
       )}
+      {/* also when no row matches: the one looked for may be past the first 1000 */}
+      {picked.some((d) => d.truncated) && <p className="px-5 py-3 text-xs text-muted">A client lists only its first 1000 torrents.</p>}
     </Card>
   )
   const clients = (
@@ -210,7 +214,7 @@ export function Downloads() {
             </li>
           )
         })}
-        {q.data && list.length === 0 && <li className="px-3 py-2 text-sm text-muted">No torrent client is running.</li>}
+        {q.data && list.length === 0 && <li className="px-3 py-2 text-sm text-muted">No torrent client is running, or none answered.</li>}
       </ul>
     </Card>
   )
