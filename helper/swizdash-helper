@@ -404,7 +404,7 @@ cmd_smart() {
     # shellcheck disable=SC2016 # $d is a jq variable
     local d tmp i rc disks=() unknown='{device: $d, model: null, passed: null, temperature: null, power_on_hours: null, reallocated: null, type: null}'
     # a disk that sleeps stays asleep: smartctl then leaves with 3, which it gives for nothing else
-    local -a smartctl=(smartctl -j -n standby,3 -H -A -i)
+    local -a smartctl=(smartctl -j -n "standby,3" -H -A -i)
     tmp=$(mktemp -d) || die "no temporary folder"
     # every disk at once, 25 s in all: a disk that does not answer (even one smartctl cannot be
     # killed on) is listed with no data, shown as unknown, and the others still show
