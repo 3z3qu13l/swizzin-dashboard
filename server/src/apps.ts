@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { config } from './config.ts'
-import { helperJson } from './helper.ts'
+import { helperJson, HelperError } from './helper.ts'
 import { cached, keyed, readText, run, sh } from './util.ts'
 import { allowedUnit as allowedUnitOf, firstMatch, parseSystemctlShow, statusOf, type Status, type UnitState } from './parse.ts'
 
@@ -248,7 +248,9 @@ export interface AppRow {
 
 /** install, remove and upgrade scripts of box, listed by the helper: /etc/swizzin is root only */
 export const boxScripts = cached(10 * 60_000, async () => {
-  const r = await helperJson<{ install?: string[]; remove?: string[]; upgrade?: string[] }>(['scripts'])
+  const r = await helperJson<{ install?: string[]; remove?: string[]; upgrade?: string[] }>(['scripts'], 5_000)
+  // box always has some: an empty list means its folder was not found
+  if (!r.install?.length) throw new HelperError('The helper found no script of box')
   return { install: new Set(r.install ?? []), remove: new Set(r.remove ?? []), upgrade: new Set(r.upgrade ?? []) }
 })
 
@@ -257,15 +259,16 @@ const noStop = new Set(['nginx', 'swizdash'])
 
 /** Every catalog app for the admin. For another swizzin user (`user`), only the installed apps that run as them, and the perUser pages. */
 export async function listApps(user: string | null = null): Promise<AppRow[]> {
-  const [installed, scripts] = await Promise.all([installedIds(), boxScripts()])
+  // without the helper's list, the apps still show: only install and remove wait for it
+  const [installed, scripts] = await Promise.all([installedIds(), boxScripts().catch(() => null)])
   const apps = catalog.apps
   const states = await statesOf(user ?? '')
   const rows = await Promise.all(
     apps.map(async (app) => {
       const isInstalled = installed.has(app.id)
       const units = isInstalled ? unitsOf(app, states, user) : []
-      const hasInstall = scripts.install.has(app.id)
-      const hasRemove = scripts.remove.has(app.id)
+      const hasInstall = scripts ? scripts.install.has(app.id) : !app.requires
+      const hasRemove = !!scripts?.remove.has(app.id)
       // the probe answers on a later refresh, the last known version shows meanwhile
       if (isInstalled) {
         void appVersion(app.id).then(
@@ -276,6 +279,7 @@ export async function listApps(user: string | null = null): Promise<AppRow[]> {
       let note: string | null = null
       if (app.requires) note = `Comes with ${app.requires.map((id) => byId.get(id)?.name ?? id).join(' and ')}`
       else if (app.core) note = `${app.name} is managed with box over SSH`
+      else if (!scripts) note = 'The server could not list the scripts of box: no install or removal from the page for now'
       else if (!isInstalled && app.interactive) note = `The installer asks questions: run box install ${app.id} over SSH`
       else if (isInstalled && app.removeInteractive) note = `Removal asks questions: run box remove ${app.id} over SSH`
       return {
@@ -290,7 +294,7 @@ export async function listApps(user: string | null = null): Promise<AppRow[]> {
         port: isInstalled ? await portOf(app) : null,
         link: isInstalled ? await linkOf(app) : null,
         version: isInstalled ? (versionCache.get(app.id) ?? null) : null,
-        canInstall: !isInstalled && hasInstall && !app.interactive && !app.core,
+        canInstall: !!scripts && !isInstalled && hasInstall && !app.interactive && !app.core,
         canRemove: isInstalled && hasRemove && !app.removeInteractive && !app.core,
         canStop: !noStop.has(app.id),
         hasScripts: { install: hasInstall, remove: hasRemove },

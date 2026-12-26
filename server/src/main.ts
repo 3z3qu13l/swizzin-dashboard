@@ -9,7 +9,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { uptime } from 'node:os'
 import { config } from './config.ts'
 import { allowedUnit, appInfo, catalog, catalogApp, forgetStates, forgetVersion, listApps } from './apps.ts'
-import { appUpdates, bandwidth, cpuHealth, listJobs, platform, raid, readJob, softwareUpdates, updates } from './extra.ts'
+import { appUpdates, bandwidth, cpuHealth, eccErrors, listJobs, platform, raid, readJob, softwareUpdates, updates } from './extra.ts'
 import { helper, helperJson, HelperError } from './helper.ts'
 import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
@@ -113,9 +113,6 @@ function sameOrigin(req: IncomingMessage): boolean {
 /** The path without its query string, for the journal. */
 const pathOf = (req: IncomingMessage) => (req.url ?? '').split('?')[0]
 
-// errors already journaled by audited(), so the request handler does not log them again as refusals
-const journaled = new WeakSet<Error>()
-
 /** Runs a privileged action and journals what it did and how it ended. */
 async function audited<T>(name: string, fields: Fields, fn: () => Promise<T>): Promise<T> {
   try {
@@ -123,9 +120,8 @@ async function audited<T>(name: string, fields: Fields, fn: () => Promise<T>): P
     action(name, { ...fields, result: 'ok' })
     return r
   } catch (e) {
-    if (e instanceof HelperError) action(name, { ...fields, result: 'refused', reason: e.message })
+    if (e instanceof HelperError) action(name, { ...fields, result: e.refused ? 'refused' : 'failed', reason: e.message })
     else action(name, { ...fields, result: 'failed' })
-    if (e instanceof Error) journaled.add(e)
     throw e
   }
 }
@@ -135,6 +131,7 @@ interface Fail2banRaw {
   available: boolean
   jails?: unknown[]
   events?: { at: string; jail: string; ip: string }[]
+  capped?: boolean
 }
 // log times are the server's local time, Node parses them in that same zone
 const fail2ban = cached(60_000, async () => {
@@ -148,9 +145,18 @@ const userQuota = keyed(60_000, (user: string) => helperJson<unknown>(['user', u
 const userDownloads = keyed(60_000, (user: string) => helperJson<unknown[]>(['user', user, 'downloads'], 30_000))
 
 async function summary() {
-  const [cpu, ds, temp, freq, sys, reboot, md] = await Promise.all([cpuInfo(), disks(), cpuTemp(), cpuFreqMhz(), osInfo(), rebootNeeded(), raid()])
+  const [cpu, ds, temp, freq, sys, reboot, md, ecc] = await Promise.all([
+    cpuInfo(),
+    disks(),
+    cpuTemp(),
+    cpuFreqMhz(),
+    osInfo(),
+    rebootNeeded(),
+    raid(),
+    eccErrors(),
+  ])
   const arrays = md.arrays.map(({ name, health }) => ({ name, health }))
-  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot, raid: arrays }
+  return { live: live(), cpu: { ...cpu, temp, freq }, disks: ds, os: sys, master: config.master, reboot, raid: arrays, memoryErrors: ecc?.uncorrected ?? 0 }
 }
 
 type Handler = (req: IncomingMessage, params: string[], url: URL, who: Who) => Promise<unknown>
@@ -177,12 +183,21 @@ route('GET', '/api/summary', summary)
 // the server's load: every user sees it
 userRoute('GET', '/api/live', async () => live())
 route('GET', '/api/processes', topProcesses)
+/** One line in the journal, and an answer the page does not ask again at once, unlike a 5xx. */
+function readHistory<T>(read: () => T): T {
+  try {
+    return read()
+  } catch (e) {
+    console.error(`swizdash: the usage history cannot be read: ${e instanceof Error ? e.message : e}`)
+    throw new HttpError(409, 'The usage history cannot be read: journalctl -u swizdash says why')
+  }
+}
 userRoute('GET', '/api/history', async (_r, _p, url) => {
-  const h = history(url.searchParams.get('range') ?? '15m')
+  const h = readHistory(() => history(url.searchParams.get('range') ?? '15m'))
   if (!h) throw new HttpError(400, 'Unknown range')
   return h
 })
-route('GET', '/api/history/stats', async () => historyStats())
+route('GET', '/api/history/stats', async () => readHistory(historyStats))
 route('POST', '/api/history/clear', async () => {
   await audited('history.clear', {}, async () => clearHistory())
   return { ok: true }
@@ -383,7 +398,6 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && e.status !== 403) refused('request', { method: req.method, path: pathOf(req), status: e.status, reason: e.message })
       send(res, e.status, { error: e.message })
     } else if (e instanceof HelperError) {
-      if (req.method === 'POST' && !journaled.has(e)) refused('helper', { method: req.method, path: pathOf(req), reason: e.message })
       send(res, 409, { error: e.message })
     } else {
       console.error(e)

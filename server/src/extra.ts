@@ -343,6 +343,16 @@ async function readCount(path: string): Promise<number | null> {
   return t && /^\d+$/.test(t) ? Number(t) : null
 }
 
+/** ECC memory errors since boot, null without an EDAC driver: no ECC memory, or a virtual machine */
+export async function eccErrors() {
+  const dir = config.edac
+  const controllers = (await readdir(dir).catch(() => [])).filter((d) => /^mc\d+$/.test(d))
+  if (!controllers.length) return null
+  const total = async (file: string) =>
+    (await Promise.all(controllers.map((mc) => readCount(`${dir}/${mc}/${file}`)))).reduce((a: number, n) => a + (n ?? 0), 0)
+  return { controllers: controllers.length, corrected: await total('ce_count'), uncorrected: await total('ue_count') }
+}
+
 /** world-readable sysfs and procfs, no root needed. null: the machine does not report it. */
 export async function cpuHealth() {
   const online = parseCpuList((await readText(`${cpuDir}/online`)) ?? '')
@@ -357,24 +367,12 @@ export async function cpuHealth() {
       packageCount: await readCount(`${cpuDir}/cpu${n}/thermal_throttle/package_throttle_count`),
     })),
   )
-  const edacDir = '/sys/devices/system/edac/mc'
-  let controllers: string[] = []
-  try {
-    controllers = (await readdir(edacDir)).filter((d) => /^mc\d+$/.test(d))
-  } catch {
-    // no EDAC driver: no ECC memory, or a virtual machine
-  }
-  const counts = await Promise.all(
-    controllers.map(async (mc) => ({ ce: (await readCount(`${edacDir}/${mc}/ce_count`)) ?? 0, ue: (await readCount(`${edacDir}/${mc}/ue_count`)) ?? 0 })),
-  )
   return {
     // lxcfs shows a container its own CPUs as online but leaves the host's as present
     cpus: present.length && !(await inContainer()) ? { online: online.length, present: present.length, ...off } : null,
     throttle: throttleTotals(cpus),
     microcode: parseMicrocode((await readText('/proc/cpuinfo')) ?? ''),
-    ecc: controllers.length
-      ? { controllers: controllers.length, corrected: counts.reduce((a, c) => a + c.ce, 0), uncorrected: counts.reduce((a, c) => a + c.ue, 0) }
-      : null,
+    ecc: await eccErrors(),
   }
 }
 
