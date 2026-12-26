@@ -15,6 +15,9 @@
 - Fail2Ban: the figures and the chart count the same 7 days, and say when only the 5000 newest bans are known.
 - The count of app updates is read again when an install or a removal ends while the Apps page is open.
 - The root helper refuses to back up an app managed with box only: it would have stopped nginx for it. No button asked for it.
+- Disk health no longer wakes a disk that sleeps: it shows as asleep, with what it said when last awake. A failing one still shows as failing. After a restart of swizdash, this update included, it shows no result until it is awake. Some USB adapters may still wake their disk.
+- shinkro shows its version and its updates: it was never checked, without a word.
+- The Downloads page no longer says "every user" to a user who only sees their own torrents.
 - Tests: the window that follows an install or a removal, and the confirmation of a stop or a restart, in both layouts. They are the web app's first.
 
 ## 0.1.35

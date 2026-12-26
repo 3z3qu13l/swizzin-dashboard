@@ -39,6 +39,10 @@ test('version patterns compile and have a group', () => {
   }
 })
 
+test('an app checked against GitHub says how its installed version is read: without it, nothing is ever compared', () => {
+  for (const a of catalog.apps) if (a.latest?.github) assert.ok(a.version, a.id)
+})
+
 test('web paths and links are well formed', () => {
   for (const a of catalog.apps) {
     if (a.web !== null) assert.match(a.web, /^\/([a-z0-9._-]+\/)*$/, a.id)

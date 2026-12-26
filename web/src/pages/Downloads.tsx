@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import type { Download, TorrentStatus } from '@/lib/api'
-import { useDownloads } from '@/lib/queries'
+import { useAdmin, useDownloads } from '@/lib/queries'
 import { ago, bytes, cn, pct, rate } from '@/lib/format'
 import { usePaged, useSorted } from '@/lib/hooks'
 import type { Tone } from '@/lib/status'
@@ -45,6 +45,7 @@ const largestFirst = ['progress', 'size', 'ratio'] as const
 /** Torrents of every client and user, read only: the clients' own pages manage them. */
 export function Downloads() {
   const q = useDownloads(true)
+  const admin = useAdmin()
   const mosaique = useLayout() === 'mosaique'
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
@@ -219,7 +220,9 @@ export function Downloads() {
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
           <h1 className="text-3xl font-bold tracking-tight">Downloads</h1>
-          <p className="mt-1 text-sm text-muted">Every torrent client, every user. Read only: manage torrents in each client.</p>
+          <p className="mt-1 text-sm text-muted">
+            {admin ? 'Every torrent client, every user.' : 'Your torrent clients.'} Read only: manage torrents in each client.
+          </p>
         </div>
         <Button onClick={() => void qc.invalidateQueries({ queryKey: ['downloads'] })}>
           <RefreshCw className="size-4" /> Refresh

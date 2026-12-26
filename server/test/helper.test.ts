@@ -103,6 +103,25 @@ esac`,
   assert.deepEqual([disks[0].temperature, disks[0].power_on_hours, disks[1].reallocated], [30, 0, 12])
 })
 
+test('smart: a disk that sleeps is not woken, and is marked asleep', { skip }, async () => {
+  const h = sandbox({
+    lsblk: `printf '/dev/%s disk\\n' asleep awake`,
+    // as smartctl -n standby,3: it leaves with that code, before it reads anything
+    smartctl: `[[ " $* " == *' -n standby,3 '* ]] || { echo "$*" >> "$ROOT/woken"; exit 1; }
+[[ \${!#} == /dev/asleep ]] && { echo '{"smartctl": {"exit_status": 3}}'; exit 3; }
+echo '{"model_name": "A", "smart_status": {"passed": true}}'`,
+  })
+  const { disks } = JSON.parse((await h.run('smart')).stdout)
+  assert.deepEqual(
+    disks.map((d: { device: string; passed: boolean | null; standby?: boolean }) => [d.device, d.passed, d.standby]),
+    [
+      ['/dev/asleep', null, true],
+      ['/dev/awake', true, undefined],
+    ],
+  )
+  assert.equal(existsSync(join(h.root, 'woken')), false)
+})
+
 const fail2ban = `if [[ $# == 1 ]]; then printf 'Status\\n\`- Jail list:\\tsshd\\n'; else
 printf '|  |- Currently failed:\\t3\\n   |- Total banned:\\t7\\n   \`- Banned IP list:\\t192.0.2.1 192.0.2.2\\n'; fi`
 

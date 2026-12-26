@@ -284,7 +284,16 @@ export function Disks() {
                       <span className="font-mono text-xs">{d.device}</span>
                       <span className="block text-xs text-muted">{d.model ?? ''}</span>
                     </td>
-                    <td>{d.passed == null ? <Badge>unknown</Badge> : d.passed ? <Badge tone="green">passed</Badge> : <Badge tone="red">failing</Badge>}</td>
+                    <td>
+                      {d.passed == null ? (
+                        <Badge>{d.standby ? 'asleep' : 'unknown'}</Badge>
+                      ) : d.passed ? (
+                        <Badge tone="green">passed</Badge>
+                      ) : (
+                        <Badge tone="red">failing</Badge>
+                      )}
+                      {d.standby && d.passed != null && <span className="block text-xs text-muted">asleep, last known values</span>}
+                    </td>
                     <td>{d.temperature != null ? `${d.temperature}°C` : '—'}</td>
                     <td>{d.power_on_hours != null ? `${(d.power_on_hours / 8766).toFixed(1)} years` : '—'}</td>
                     <td className={cn(d.reallocated ? 'text-warn' : '')}>{d.reallocated ?? '—'}</td>

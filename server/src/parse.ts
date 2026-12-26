@@ -133,6 +133,23 @@ export function jobResult(log: string, kind: string): { state: 'success' | 'fail
   return { state: exitCode === 0 && (kind === 'install' ? locked : !locked) ? 'success' : 'failed', exitCode }
 }
 
+export interface SmartDisk {
+  device: string
+  passed: boolean | null
+  /** asleep, and left so: nothing was read this time */
+  standby?: boolean
+}
+
+/** The disks with, for one that sleeps, what it said when last awake (`last`, kept up to date here): a failing disk still shows as failing. */
+export function keepAsleep<T extends SmartDisk>(disks: T[], last: Map<string, T>): T[] {
+  return disks.map((d) => {
+    if (d.standby) return { ...d, ...last.get(d.device), standby: true }
+    // no answer this time says nothing new: a failing disk is the likeliest to miss one
+    if (d.passed !== null) last.set(d.device, d)
+    return d
+  })
+}
+
 /** `git ls-remote <url> <ref>`: the commit of that ref, null when the answer has none */
 export function parseLsRemote(text: string, ref: string): string | null {
   for (const l of text.split('\n')) {
