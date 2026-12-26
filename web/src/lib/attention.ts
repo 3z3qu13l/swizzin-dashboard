@@ -24,6 +24,8 @@ export function useAttention() {
   const fullDisks = (summary.data?.disks ?? []).filter((d) => d.percent >= DISK_WARN)
   const raid = (summary.data?.raid ?? []).filter((r) => r.health === 'degraded' || r.health === 'inactive' || r.health === 'rebuilding')
   const failingDisks = (smart.data?.disks ?? []).filter((d) => d.passed === false)
+  const wornDisks = (smart.data?.disks ?? []).filter((d) => d.passed !== false && d.reallocated)
+  const memoryErrors = summary.data?.memoryErrors ?? 0
   return {
     loaded: !!apps.data,
     checked: !!(apps.data && appUpdates.data && software.data && packages.data && summary.data && smart.data),
@@ -40,8 +42,11 @@ export function useAttention() {
     fullDisks,
     raid,
     failingDisks,
+    wornDisks,
+    memoryErrors,
     /** the System menu's counter, and whether one of them is critical */
-    system: (reboot?.required ? 1 : 0) + fullDisks.length + raid.length + failingDisks.length,
-    systemDanger: fullDisks.some((d) => d.percent >= DISK_CRITICAL) || raid.some((r) => r.health !== 'rebuilding') || failingDisks.length > 0,
+    system: (reboot?.required ? 1 : 0) + fullDisks.length + raid.length + failingDisks.length + wornDisks.length + (memoryErrors ? 1 : 0),
+    systemDanger:
+      fullDisks.some((d) => d.percent >= DISK_CRITICAL) || raid.some((r) => r.health !== 'rebuilding') || failingDisks.length > 0 || memoryErrors > 0,
   }
 }

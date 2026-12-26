@@ -15,6 +15,8 @@ process.env.SWIZDASH_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 process.env.SWIZDASH_JOBS = dir
 process.env.SWIZDASH_APT_LISTS = join(dir, 'lists')
 const { appUpdate, aptPolicy, readJob, updates } = await import('../src/extra.ts')
+const { helper, HelperError } = await import('../src/helper.ts')
+const { boxScripts } = await import('../src/apps.ts')
 
 /** Every program the server runs answers with `answer` instead, until the test ends. */
 function programs(t: TestContext, answer: (file: string) => { failed?: boolean; stdout: string }) {
@@ -107,4 +109,19 @@ test("without apt's lists, an app from apt is not said to be up to date", async 
   assert.equal(await state('without-lists'), 'unknown')
   writeFileSync(release, '')
   assert.equal(await state('with-lists'), 'current')
+})
+
+test('a helper that does not answer in time may still be running, one that fails at once has failed', async (t) => {
+  programs(t, () => ({ failed: true, stdout: '' }))
+  await assert.rejects(helper(['x'], 60_000), (e) => e instanceof HelperError && !e.refused && /exit code 1/.test(e.message))
+  // the limit is over by the time the program answers
+  await assert.rejects(helper(['x'], 0), /No answer after 0 s: it may still be running/)
+})
+
+test('an empty list of box scripts is a failure, not a server without any', async (t) => {
+  let stdout = '{"install": [], "remove": [], "upgrade": []}'
+  programs(t, () => ({ stdout }))
+  await assert.rejects(boxScripts(), /no script of box/)
+  stdout = '{"install": ["sonarr"], "remove": [], "upgrade": []}'
+  assert.equal((await boxScripts()).install.has('sonarr'), true)
 })

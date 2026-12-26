@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { get, type Job } from '@/lib/api'
@@ -20,14 +20,22 @@ export function JobDialog({ id, name, onClose }: { id: string | null; name: stri
   const job = q.data
   const state = job?.state
   const pre = useRef<HTMLPreElement>(null)
+  // the log follows its end until the reader scrolls up, and again once they are back at the end
+  const follow = useRef(true)
+  const toEnd = useCallback((el: HTMLPreElement | null) => {
+    pre.current = el
+    if (!el) return
+    follow.current = true
+    el.scrollTop = el.scrollHeight
+  }, [])
   useEffect(() => {
-    const el = pre.current
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight
+    if (pre.current && follow.current) pre.current.scrollTop = pre.current.scrollHeight
   }, [job?.log])
   useEffect(() => {
     if (state && state !== 'running') {
       void qc.invalidateQueries({ queryKey: ['apps'] })
       void qc.invalidateQueries({ queryKey: ['jobs'] })
+      void qc.invalidateQueries({ queryKey: ['updates', 'apps'] })
     }
   }, [state, qc])
 
@@ -64,7 +72,8 @@ export function JobDialog({ id, name, onClose }: { id: string | null; name: stri
         )}
       </div>
       <pre
-        ref={pre}
+        ref={toEnd}
+        onScroll={(e) => (follow.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
         aria-label="box log"
         className="h-80 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted"
       >

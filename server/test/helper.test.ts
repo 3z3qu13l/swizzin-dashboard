@@ -121,7 +121,8 @@ test('fail2ban: over 5000 bans, the newest are kept, whatever the log they are i
   h.write('var/log/fail2ban.log', `${bans(start, 4900)}${at(start)} fail2ban.filter [1]: INFO [sshd] Found 192.0.2.9\n`)
   h.write('var/log/fail2ban.log.1', bans(start - 10_000_000, 1000))
   h.write('var/log/fail2ban.log.2.gz', gzipSync(bans(start - 20_000_000, 1000)))
-  let { jails, events } = JSON.parse((await h.run('fail2ban')).stdout)
+  let { jails, events, capped } = JSON.parse((await h.run('fail2ban')).stdout)
+  assert.equal(capped, true)
   assert.deepEqual(jails, [{ jail: 'sshd', banned: ['192.0.2.1', '192.0.2.2'], total: 7, failed: 3 }])
   let times = events.map((e: { at: string }) => e.at).sort()
   assert.equal(times.length, 5000)
@@ -141,7 +142,8 @@ test('fail2ban: bans older than 30 days are left out, and none at all is an empt
   assert.deepEqual(JSON.parse((await h.run('fail2ban')).stdout), { available: false })
   h.write('units/fail2ban.service', '')
   h.write('var/log/fail2ban.log', bans(Date.now() - 40 * 86400_000, 3))
-  assert.deepEqual(JSON.parse((await h.run('fail2ban')).stdout).events, [])
+  const none = JSON.parse((await h.run('fail2ban')).stdout)
+  assert.deepEqual([none.events, none.capped], [[], false])
 })
 
 test('quota: none, under the limit, and over it (marked * by quota)', { skip }, async () => {
@@ -156,6 +158,59 @@ test('quota: none, under the limit, and over it (marked * by quota)', { skip }, 
   assert.deepEqual(JSON.parse((await h.run('quota')).stdout), { available: true, used: 5000 * 1024, limit: 4096 * 1024 })
   set(' none')
   assert.deepEqual(JSON.parse((await h.run('quota')).stdout), { available: false })
+})
+
+test("a journal longer than Linux's 128 KB argument limit is read, and no line of it is an argument", { skip }, async () => {
+  const h = sandbox({
+    journalctl: `for i in $(seq 100); do printf 'apikey=SECRET '; head -c 1900 /dev/zero | tr '\\0' x; echo; done`,
+    jq: `printf '%s\\n' "$@" >> "$ROOT/arguments"\nPATH=\${PATH#*:} exec jq "$@"`,
+  })
+  const r = await h.run('journal', 'sonarr')
+  assert.equal(r.code, 0, r.stderr)
+  const { unit, timedOut, lines } = JSON.parse(r.stdout)
+  assert.deepEqual([unit, timedOut, lines.length], ['sonarr', false, 100])
+  assert.equal(lines[0].length, 1914)
+  assert.doesNotMatch(readFileSync(join(h.root, 'arguments'), 'utf8'), /SECRET/)
+})
+
+test('a journal without a line is an empty list', { skip }, async () => {
+  assert.deepEqual(JSON.parse((await sandbox({ journalctl: '' }).run('journal', 'sonarr')).stdout).lines, [])
+})
+
+test('a service that fails gives the reason of systemd, with another exit code than a refusal', { skip }, async () => {
+  const h = sandbox({
+    systemctl: `echo 'Warning: The unit file of sonarr.service changed on disk.' >&2; echo 'Job for sonarr.service failed.' >&2; echo 'See "systemctl status sonarr.service".' >&2; exit 1`,
+  })
+  const failed = await h.run('service', 'start', 'sonarr')
+  assert.deepEqual([failed.code, failed.stderr], [1, 'swizdash-helper: Job for sonarr.service failed. (its logs may say why)\n'])
+  assert.equal((await h.run('service', 'start', 'ssh')).code, 2)
+})
+
+test('the server does not stop while box installs or removes an app', { skip }, async () => {
+  const job = sandbox()
+  assert.equal((await job.run('power', 'reboot')).code, 0)
+  job.write('units/swizdash-job-1-install-sonarr.service', '')
+  const box = sandbox({ pgrep: 'exit 0' })
+  for (const h of [job, box])
+    for (const action of ['reboot', 'poweroff']) {
+      const r = await h.run('power', action)
+      assert.equal(r.code, 2)
+      assert.match(r.stderr, /wait for its end/)
+    }
+  assert.equal(job.calls().match(/on-active/g)?.length, 1)
+  const broken = await sandbox({ 'systemd-run': 'exit 1' }).run('power', 'reboot')
+  assert.deepEqual([broken.code, broken.stdout], [1, ''], 'nothing scheduled is no success')
+  assert.doesNotMatch(box.calls(), /on-active/)
+})
+
+test('an app managed with box only is not backed up, nor stopped for it', { skip }, async () => {
+  const h = sandbox()
+  h.write('units/nginx.service', '')
+  h.write('etc/nginx/nginx.conf', '')
+  const r = await h.run('backup', 'nginx')
+  assert.equal(r.code, 2)
+  assert.match(r.stderr, /managed with box only/)
+  assert.doesNotMatch(h.calls(), /systemctl stop/)
 })
 
 test('nginx restarts only when its config passes nginx -t', { skip }, async () => {

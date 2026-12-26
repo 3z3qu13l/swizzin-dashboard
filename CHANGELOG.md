@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- A service's logs show again when they are over 128 KB (their last 200 KB): the page said "The helper failed (exit code 126)". Their lines, which may hold API keys, no longer go through a command's arguments, which any account of the server could read for an instant.
+- Restart and Shut down are refused while box installs, removes or upgrades an app, and the window says so before when the job was started from the page: stopping apt halfway leaves packages half installed. They also say so when systemd could not schedule them, instead of announcing a restart.
+- The window opened with "Show progress" stays when the job ends, and says how it ended: it closed at that very moment, so a failed install went unseen. The log follows its end until you scroll up, and opens there: four new lines at once were enough to leave it behind.
+- A damaged usage history (`/var/lib/swizdash/history.db`) no longer keeps the dashboard from starting: it is kept as `history.db.damaged` and a new one starts. On a full disk or without rights on it, the dashboard runs without its charts, says so in their place, and tries again every 10 s.
+- A service that does not start, stop or restart shows systemd's reason, not "The helper failed (exit code 1)", and one that does not answer in time says that it may still be running. In the journal, both are `result=failed`; `refused` is only for what the helper refuses.
+- The apps show when the root helper cannot list the scripts of box: only Install and Remove wait for it.
+- Software RAID: a write-mostly disk that failed shows as faulty, not active, and disks named like `dm-0` are listed.
+- The home page and the System counter also warn about a disk with reallocated sectors and about uncorrected memory errors.
+- Stop and Restart name the users concerned when an app runs for others than you.
+- Temperatures show the hottest first and say how many are left out, and two NVMe disks no longer share one name.
+- Fail2Ban: the figures and the chart count the same 7 days, and say when only the 5000 newest bans are known.
+- The count of app updates is read again when an install or a removal ends while the Apps page is open.
+- The root helper refuses to back up an app managed with box only: it would have stopped nginx for it. No button asked for it.
+
 ## 0.1.35
 
 - Dependencies: radix-ui 1.9.1, react-router 8.5.5, lucide-react 1.94.0, @tanstack/react-query 5.108.9, vite 8.4.5, typescript 7.1.2.

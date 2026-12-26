@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowDownUp, ClipboardCopy, Cpu, Database, HardDrive, MemoryStick, Power, RefreshCw, Server } from 'lucide-react'
 import { get, post, serverTime, type Meta, type Processes, type Summary } from '@/lib/api'
-import { useBandwidth, useLive, useMeta, useProcesses, useSummary } from '@/lib/queries'
+import { useApps, useBandwidth, useLive, useMeta, useProcesses, useRunningJob, useSummary } from '@/lib/queries'
 import { ago, bytes, cn, duration, pct, rate } from '@/lib/format'
 import { useNow } from '@/lib/hooks'
 import { useLayout } from '@/lib/layout'
@@ -259,6 +259,19 @@ function Inventory() {
   )
 }
 
+/** Mounted with the open dialog only: it asks for the jobs every 5 s. The helper refuses too. */
+function PowerJobNote() {
+  const job = useRunningJob()
+  const apps = useApps()
+  if (!job) return null
+  return (
+    <p className="mb-3 text-sm text-warn">
+      box is {job.kind === 'install' ? 'installing' : 'removing'} {apps.data?.apps.find((a) => a.id === job.app)?.name ?? job.app}: the server refuses to stop
+      before its end.
+    </p>
+  )
+}
+
 function PowerDialog({ action, onClose }: { action: 'reboot' | 'poweroff' | null; onClose: () => void }) {
   const [typed, setTyped] = useState('')
   const qc = useQueryClient()
@@ -323,6 +336,7 @@ function PowerDialog({ action, onClose }: { action: 'reboot' | 'poweroff' | null
         </div>
       ) : (
         <>
+          <PowerJobNote />
           <label className="block text-sm">
             Type <code className="font-mono text-danger">{word}</code> to confirm
             <input

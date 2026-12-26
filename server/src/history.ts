@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync, statSync } from 'node:fs'
+import { mkdirSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from './config.ts'
 import { live } from './system.ts'
@@ -12,15 +12,50 @@ const ROLLUP_STEP = 300_000
 
 const cols = ['cpu', 'iowait', 'load1', 'mem', 'swap', 'rx', 'tx'] as const
 
+const SQLITE_CORRUPT = 11
+const SQLITE_NOTADB = 26
+
 let db: DatabaseSync | null = null
+
+/** Opens the database and checks it: throws when it is damaged, cannot be written, or is locked. */
+function connect(file: string): DatabaseSync {
+  const d = new DatabaseSync(file)
+  try {
+    d.exec('PRAGMA journal_mode = WAL')
+    const check = Object.values(d.prepare('PRAGMA quick_check(1)').get() ?? {})[0]
+    if (check !== 'ok') throw Object.assign(new Error(String(check)), { errcode: SQLITE_CORRUPT })
+    for (const t of ['raw', 'rollup']) {
+      d.exec(`CREATE TABLE IF NOT EXISTS ${t} (ts INTEGER PRIMARY KEY, ${cols.map((c) => `${c} REAL`).join(', ')})`)
+    }
+    // SQLite opens a file it may not write as read-only, without a word: this write tells
+    d.exec('PRAGMA user_version = 1')
+    return d
+  } catch (e) {
+    d.close()
+    throw e
+  }
+}
 
 function open(): DatabaseSync {
   if (db) return db
   mkdirSync(config.dataDir, { recursive: true })
-  db = new DatabaseSync(join(config.dataDir, 'history.db'))
-  db.exec('PRAGMA journal_mode = WAL')
-  for (const t of ['raw', 'rollup']) {
-    db.exec(`CREATE TABLE IF NOT EXISTS ${t} (ts INTEGER PRIMARY KEY, ${cols.map((c) => `${c} REAL`).join(', ')})`)
+  const file = join(config.dataDir, 'history.db')
+  try {
+    db = connect(file)
+  } catch (e) {
+    // the low byte is SQLite's primary code. A full disk or a lock says nothing against the file: it stays
+    const code = Number((e as { errcode?: number }).errcode) & 0xff
+    if (code !== SQLITE_CORRUPT && code !== SQLITE_NOTADB) throw e
+    for (const s of ['-wal', '-shm', '']) {
+      try {
+        renameSync(file + s, `${file}.damaged${s}`)
+      } catch (e) {
+        // SQLite removes the other two when it closes
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      }
+    }
+    console.error(`swizdash: the usage history was damaged, kept as ${file}.damaged, a new one starts`)
+    db = connect(file)
   }
   return db
 }
@@ -54,7 +89,12 @@ function rollup(): void {
 }
 
 export function startHistory(): void {
-  open()
+  try {
+    open()
+  } catch (e) {
+    // the dashboard works without its charts; record() tries again every 10 s
+    console.error('swizdash: no usage history for now:', e)
+  }
   setInterval(() => {
     try {
       record()

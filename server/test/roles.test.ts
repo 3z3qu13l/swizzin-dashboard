@@ -2,9 +2,10 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { request } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 // Every route is the admin's unless main.ts declares it with userRoute: these are the only ones another user may call.
 const userRoutes = [
@@ -60,8 +61,12 @@ async function start(t: TestContext, env: Record<string, string> = {}) {
     await exited
     rmSync(dir, { recursive: true, force: true })
   })
+  let output = ''
   await new Promise<void>((resolve, reject) => {
-    server.stdout.on('data', (d: Buffer) => d.toString().includes(`127.0.0.1:${port}`) && resolve())
+    server.stdout.on('data', (d: Buffer) => {
+      output += d.toString()
+      if (output.includes(`127.0.0.1:${port}`)) resolve()
+    })
     server.on('exit', (code) => reject(new Error(`the server exited (${code})`)))
   })
   const ask = (method: string, path: string, user?: string, headers: Record<string, string> = {}, data?: string) =>
@@ -81,7 +86,7 @@ async function start(t: TestContext, env: Record<string, string> = {}) {
         .on('error', reject)
         .end()
     })
-  return Object.assign(ask, { raw })
+  return Object.assign(ask, { raw, output: () => output })
 }
 
 test('the server refuses every admin route to another user, and a request without a user', async (t) => {
@@ -177,6 +182,23 @@ test('updates answer an error the page can show when apt fails', async (t) => {
   assert.match(((await res.json()) as { error: string }).error, /^apt could not list the updates/)
 })
 
+test('the summary counts the uncorrected memory errors of every controller', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-edac-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const [mc, errors] of [
+    ['mc0', '2'],
+    ['mc1', '1'],
+  ]) {
+    mkdirSync(join(dir, mc))
+    writeFileSync(join(dir, mc, 'ue_count'), `${errors}\n`)
+    writeFileSync(join(dir, mc, 'ce_count'), '7\n')
+  }
+  const errors = async (edac: string) =>
+    ((await (await (await start(t, { SWIZDASH_EDAC: edac }))('GET', '/api/summary', 'admin')).json()) as { memoryErrors: number }).memoryErrors
+  assert.equal(await errors(dir), 3)
+  assert.equal(await errors(join(dir, 'none')), 0)
+})
+
 test('the summary has the name and health of every RAID array', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'swizdash-mdstat-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -192,3 +214,95 @@ test('the summary has the name and health of every RAID array', async (t) => {
     { name: 'md1', health: 'degraded' },
   ])
 })
+
+test('two chips of the same driver are told apart', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-hwmon-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const [chip, name, label] of [
+    ['hwmon0', 'nvme', 'Composite'],
+    ['hwmon1', 'nvme', 'Composite'],
+    ['hwmon2', 'coretemp', 'Core 0'],
+  ]) {
+    mkdirSync(join(dir, chip))
+    writeFileSync(join(dir, chip, 'name'), `${name}\n`)
+    writeFileSync(join(dir, chip, 'temp1_label'), `${label}\n`)
+    writeFileSync(join(dir, chip, 'temp1_input'), '40000\n')
+  }
+  const ask = await start(t, { SWIZDASH_HWMON: dir })
+  const { sensors } = (await (await ask('GET', '/api/system/hardware', 'admin')).json()) as { sensors: { id: string; chip: string }[] }
+  assert.deepEqual(sensors.map((s) => [s.id, s.chip]).sort(), [
+    ['hwmon0-temp1_input', 'nvme (hwmon0)'],
+    ['hwmon1-temp1_input', 'nvme (hwmon1)'],
+    ['hwmon2-temp1_input', 'coretemp'],
+  ])
+})
+
+test('a damaged usage history is set aside, and the server starts on a new one', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-history-'))
+  const damaged = 'not a database'.repeat(1000)
+  writeFileSync(join(dir, 'history.db'), damaged)
+  const ask = await start(t, { SWIZDASH_DATA: dir })
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const res = await ask('GET', '/api/history/stats', 'admin')
+  assert.equal(res.status, 200)
+  assert.equal(((await res.json()) as { raw: number }).raw, 0)
+  assert.equal(readFileSync(join(dir, 'history.db.damaged'), 'utf8'), damaged)
+})
+
+test('a data folder that cannot be used costs the charts, not the dashboard, and moves nothing', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-history-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  // SQLite cannot open a folder: like a full disk or missing rights, this is no damaged file
+  mkdirSync(join(dir, 'history.db'))
+  const ask = await start(t, { SWIZDASH_DATA: dir })
+  assert.equal((await ask('GET', '/api/meta', 'admin')).status, 200)
+  assert.equal((await ask('GET', '/api/history', 'admin')).status, 409)
+  assert.equal(existsSync(join(dir, 'history.db.damaged')), false)
+})
+
+test("without the helper's list of box scripts, the apps show with no install or removal", async (t) => {
+  // no program is found: sudo cannot run
+  const ask = await start(t, { PATH: tmpdir() })
+  const res = await ask('GET', '/api/apps', 'admin')
+  assert.equal(res.status, 200)
+  const { apps } = (await res.json()) as { apps: { id: string; canInstall: boolean; canRemove: boolean; note: string | null }[] }
+  assert.ok(apps.length > 50)
+  assert.ok(apps.every((a) => !a.canInstall && !a.canRemove))
+  assert.match(apps.find((a) => a.id === 'sonarr')?.note ?? '', /could not list the scripts of box/)
+})
+
+const noRights = process.getuid?.() === 0 && 'root may write any file'
+
+test('a history file without write rights is told, and written again once it has them', { skip: noRights }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'swizdash-history-'))
+  const file = join(dir, 'history.db')
+  const db = new DatabaseSync(file)
+  for (const table of ['raw', 'rollup']) db.exec(`CREATE TABLE ${table} (ts INTEGER PRIMARY KEY, cpu, iowait, load1, mem, swap, rx, tx)`)
+  db.close()
+  chmodSync(file, 0o444)
+  const ask = await start(t, { SWIZDASH_DATA: dir })
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  assert.equal((await ask('GET', '/api/history', 'admin')).status, 409)
+  chmodSync(file, 0o644)
+  assert.equal((await ask('GET', '/api/history', 'admin')).status, 200)
+})
+
+test(
+  'a refusal of the helper and a failure are told apart in the journal, with their reason',
+  { skip: process.platform !== 'linux' && 'needs a fake sudo' },
+  async (t) => {
+    const bin = mkdtempSync(join(tmpdir(), 'swizdash-sudo-'))
+    t.after(() => rmSync(bin, { recursive: true, force: true }))
+    const ask = await start(t, { PATH: `${bin}:${process.env.PATH}` })
+    // nginx: the real helper would refuse it too, were the fake sudo not found
+    const install = async (sudo: string) => {
+      writeFileSync(join(bin, 'sudo'), `#!/bin/sh\n${sudo}\n`, { mode: 0o755 })
+      const res = await ask('POST', '/api/jobs', 'admin', {}, '{"kind":"install","app":"nginx"}')
+      const line = ask.output().trim().split('\n').at(-1) ?? ''
+      return [res.status, ((await res.json()) as { error: string }).error, /result=(\w+)/.exec(line)?.[1]]
+    }
+    assert.deepEqual(await install("echo 'swizdash-helper: not now' >&2; exit 2"), [409, 'not now', 'refused'])
+    assert.deepEqual(await install("echo 'swizdash-helper: it broke' >&2; exit 1"), [409, 'it broke', 'failed'])
+    assert.deepEqual(await install("echo 'sudo: a password is required' >&2; exit 1"), [409, 'The helper failed (exit code 1)', 'failed'])
+  },
+)

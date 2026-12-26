@@ -2,6 +2,7 @@
 
 import { statfs, readdir } from 'node:fs/promises'
 import os from 'node:os'
+import { config } from './config.ts'
 import { kernelFlavour, newestKernel } from './parse.ts'
 import { readText, run, cached, inContainer, swizzinGit } from './util.ts'
 
@@ -191,6 +192,9 @@ export async function cpuFreqMhz(): Promise<number | null> {
 }
 
 export interface Sensor {
+  /** unique: two NVMe disks have the same chip and label */
+  id: string
+  /** the driver's name, with its hwmon folder when several chips share it */
   chip: string
   label: string
   kind: 'temp' | 'fan'
@@ -200,7 +204,7 @@ export interface Sensor {
 
 /** temperatures and fans from /sys/class/hwmon, readable without root */
 export async function sensors(): Promise<Sensor[]> {
-  const base = '/sys/class/hwmon'
+  const base = config.hwmon
   const out: Sensor[] = []
   let dirs: string[] = []
   try {
@@ -208,8 +212,9 @@ export async function sensors(): Promise<Sensor[]> {
   } catch {
     return out
   }
-  for (const d of dirs) {
-    const chip = (await readText(`${base}/${d}/name`))?.trim() ?? d
+  const names = await Promise.all(dirs.map(async (d) => (await readText(`${base}/${d}/name`))?.trim() ?? d))
+  for (const [i, d] of dirs.entries()) {
+    const chip = names.filter((n) => n === names[i]).length > 1 ? `${names[i]} (${d})` : names[i]
     let files: string[] = []
     try {
       files = await readdir(`${base}/${d}`)
@@ -224,9 +229,9 @@ export async function sensors(): Promise<Sensor[]> {
       const label = (await readText(`${base}/${d}/${m[1]}${m[2]}_label`))?.trim() ?? `${m[1]}${m[2]}`
       if (m[1] === 'temp') {
         const max = Number((await readText(`${base}/${d}/temp${m[2]}_crit`))?.trim())
-        out.push({ chip, label, kind: 'temp', value: raw / 1000, max: Number.isFinite(max) && max > 0 ? max / 1000 : undefined })
+        out.push({ id: `${d}-${f}`, chip, label, kind: 'temp', value: raw / 1000, max: Number.isFinite(max) && max > 0 ? max / 1000 : undefined })
       } else {
-        out.push({ chip, label, kind: 'fan', value: raw })
+        out.push({ id: `${d}-${f}`, chip, label, kind: 'fan', value: raw })
       }
     }
   }

@@ -87,9 +87,10 @@ export function parseMdstat(text: string, mounts: string): RaidArray[] {
     if (!m) continue
     const devices = m[4]
       .split(/\s+/)
-      .map((d) => /^(\w+)\[\d+\](\((\w)\))?/.exec(d))
+      // several marks can follow: (W)(F) is a write-mostly disk that failed
+      .map((d) => /^([^\s[]+)\[\d+\]((?:\(\w\))*)/.exec(d))
       .filter((x): x is RegExpExecArray => !!x)
-      .map((x) => ({ name: x[1], state: x[3] === 'F' ? ('faulty' as const) : x[3] === 'S' ? ('spare' as const) : ('active' as const) }))
+      .map((x) => ({ name: x[1], state: x[2].includes('(F)') ? ('faulty' as const) : x[2].includes('(S)') ? ('spare' as const) : ('active' as const) }))
     // the lines of this array, up to the next blank line
     const block: string[] = []
     for (let j = i + 1; j < lines.length && lines[j].trim(); j++) block.push(lines[j])
