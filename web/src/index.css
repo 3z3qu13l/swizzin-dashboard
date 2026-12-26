@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* a word of a test must not add a class to the release */
+@source not '../test';
 @import '@fontsource-variable/manrope';
 @import '@fontsource-variable/jetbrains-mono';
 

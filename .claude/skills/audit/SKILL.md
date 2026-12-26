@@ -13,7 +13,7 @@ Reading alone has missed most of the bugs below, some of them twice. An audit is
 - Read every file whole. A long output gets cut: read it again in parts. Keep a list, and name in the report what was not read.
   - `helper/swizdash-helper`: root, the most sensitive
   - `server/src/*.ts`, `server/test/*.ts`
-  - `web/src/**`, `web/public/theme.js`, `web/index.html`, `web/vite.config.ts`
+  - `web/src/**`, `web/test/**`, `web/public/theme.js`, `web/index.html`, `web/vite.config.ts`, `web/vitest.config.ts`
   - `catalog/apps.json`, against the scripts of the swizzin repository
   - `.github/`, `scripts/`, `package.json` files, `README.md`
   - in the swizzin repository: `sources/functions/swizdash`, `scripts/{install,remove,upgrade,nginx}/swizdash.sh`. The systemd sandbox and nginx decide what a bug can reach
