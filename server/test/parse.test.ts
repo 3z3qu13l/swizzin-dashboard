@@ -5,6 +5,7 @@ import {
   cpuVulnerability,
   firstMatch,
   jobResult,
+  keepAsleep,
   parseAptList,
   parseAptPolicy,
   kernelFlavour,
@@ -145,6 +146,22 @@ test('mdstat: a disk with several marks, and names with a dash', () => {
     { name: 'sda1', state: 'active' },
   ])
   assert.deepEqual([md1.devices.map((d) => d.name), md1.total, md1.up], [['dm-1', 'dm-0'], 2, 2])
+})
+
+test('SMART: a disk that sleeps keeps what it said when awake, a failure too', () => {
+  const last = new Map()
+  const disk = (device: string, passed: boolean | null, temperature: number | null) => ({ device, passed, temperature })
+  const asleep = (device: string) => ({ ...disk(device, null, null), standby: true })
+  assert.deepEqual(keepAsleep([disk('/dev/sda', false, 40), asleep('/dev/sdb')], last), [disk('/dev/sda', false, 40), asleep('/dev/sdb')])
+  assert.deepEqual(keepAsleep([asleep('/dev/sda'), disk('/dev/sdb', true, 30)], last), [
+    { ...disk('/dev/sda', false, 40), standby: true },
+    disk('/dev/sdb', true, 30),
+  ])
+  // no answer once, then asleep: what it said before still stands
+  assert.deepEqual(keepAsleep([disk('/dev/sda', null, null)], last), [disk('/dev/sda', null, null)])
+  assert.equal(keepAsleep([asleep('/dev/sda')], last)[0].passed, false)
+  // awake again: its new values, no longer marked
+  assert.deepEqual(keepAsleep([disk('/dev/sda', true, 35)], last), [disk('/dev/sda', true, 35)])
 })
 
 test('job result: exit code and lock file must agree', () => {

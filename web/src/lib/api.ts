@@ -245,6 +245,8 @@ export interface Smart {
     power_on_hours: number | null
     reallocated: number | null
     type: string | null
+    /** asleep, and not woken for this: the values are from when it was last awake, null when it was not yet */
+    standby?: boolean
   }[]
 }
 

@@ -15,6 +15,7 @@ import { clearHistory, history, historyStats, startHistory } from './history.ts'
 import { action, refused, type Fields } from './journal.ts'
 import { cpuFreqMhz, cpuInfo, cpuTemp, disks, live, osInfo, rebootNeeded, sensors, startSampler } from './system.ts'
 import { topProcesses } from './processes.ts'
+import { keepAsleep, type SmartDisk } from './parse.ts'
 import { cached, keyed, readText } from './util.ts'
 
 const started = Date.now()
@@ -126,7 +127,11 @@ async function audited<T>(name: string, fields: Fields, fn: () => Promise<T>): P
   }
 }
 
-const smart = cached(10 * 60_000, () => helperJson<unknown>(['smart'], 60_000))
+const awake = new Map<string, SmartDisk>()
+const smart = cached(10 * 60_000, async () => {
+  const r = await helperJson<{ available: boolean; disks: SmartDisk[] }>(['smart'], 60_000)
+  return { ...r, disks: keepAsleep(r.disks, awake) }
+})
 interface Fail2banRaw {
   available: boolean
   jails?: unknown[]
