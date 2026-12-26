@@ -1014,6 +1014,7 @@
       "paths": {
         "data": "/home/{user}/.config/shinkro"
       },
+      "version": { "cmd": "shinkro version", "re": "Version:\\s*v?([0-9]+(?:\\.[0-9]+)*)" },
       "latest": {
         "github": "shinkro/shinkro"
       }
