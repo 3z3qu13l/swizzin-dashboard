@@ -139,7 +139,7 @@ export function DownloadsSummary() {
         ) : !q.data ? (
           <ErrorNote error={q.error} />
         ) : list.length === 0 ? (
-          <Empty title="No torrent client is running" />
+          <Empty title="No torrent client is running, or none answered" />
         ) : (
           list.map((d) => (
             <Link

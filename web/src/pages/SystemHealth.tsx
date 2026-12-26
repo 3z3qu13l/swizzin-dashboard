@@ -229,7 +229,7 @@ export function Disks() {
       />
       {hw.error && <ErrorNote error={new Error(`Hardware: ${hw.error.message}`)} />}
       {smart.error && <ErrorNote error={new Error(`SMART: ${smart.error.message}`)} />}
-      {hw.error && smart.data && !disks.length && <p className="px-5 pb-3 text-sm text-muted">{noSmart}</p>}
+      {smart.data && !disks.length && <p className="px-5 pb-3 text-sm text-muted">{noSmart}</p>}
       <div className="space-y-4 px-5 pb-5">
         {arrays.map((a) => (
           <div key={a.name} className="rounded-lg border border-line p-4">
