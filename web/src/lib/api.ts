@@ -120,6 +120,8 @@ export interface Summary {
   master: string
   reboot: { required: boolean; packages: string[]; kernel: string | null }
   raid: Pick<RaidArray, 'name' | 'health'>[]
+  /** uncorrected ECC memory errors since boot, 0 when the machine does not report them */
+  memoryErrors: number
 }
 
 export interface Meta {
@@ -189,6 +191,7 @@ export interface AppUpdate {
 }
 
 export interface Sensor {
+  id: string
   chip: string
   label: string
   kind: 'temp' | 'fan'
@@ -250,6 +253,8 @@ export interface Fail2ban {
   jails?: { jail: string; banned: string[]; total: number; failed: number }[]
   /** at: epoch milliseconds */
   events?: { at: number; jail: string; ip: string }[]
+  /** the events are only the newest of the last 30 days: there were more */
+  capped?: boolean
 }
 
 export interface Quota {

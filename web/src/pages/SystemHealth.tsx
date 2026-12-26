@@ -17,6 +17,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
+const TEMPS_SHOWN = 8
+
 export function Hardware() {
   const q = useHardware()
   if (q.isPending)
@@ -32,7 +34,8 @@ export function Hardware() {
       </Card>
     )
   const { platform: p, sensors } = q.data
-  const temps = sensors.filter((s) => s.kind === 'temp')
+  // the hottest first: only the first ones show
+  const temps = sensors.filter((s) => s.kind === 'temp').sort((a, b) => b.value - a.value)
   const fans = sensors.filter((s) => s.kind === 'fan')
   const vuln = p.vulnerabilities
   const count = (s: string) => vuln.filter((v) => v.state === s).length
@@ -59,10 +62,10 @@ export function Hardware() {
             <p className="text-sm text-muted">{vm ? 'A virtual machine has no temperature sensors.' : 'No sensor found. Installing lm-sensors can help.'}</p>
           ) : (
             <ul className="space-y-2">
-              {temps.slice(0, 8).map((t) => {
+              {temps.slice(0, TEMPS_SHOWN).map((t) => {
                 const max = t.max ?? 100
                 return (
-                  <li key={`${t.chip}-${t.label}`}>
+                  <li key={t.id}>
                     <div className="flex justify-between text-sm">
                       <span className="truncate">
                         {t.label} <span className="text-xs text-muted">{t.chip}</span>
@@ -73,12 +76,13 @@ export function Hardware() {
                   </li>
                 )
               })}
+              {temps.length > TEMPS_SHOWN && <li className="text-xs text-muted">{temps.length - TEMPS_SHOWN} cooler not shown</li>}
             </ul>
           )}
           {fans.length > 0 && (
             <ul className="mt-3 space-y-1 text-sm">
               {fans.map((f) => (
-                <li key={`${f.chip}-${f.label}`} className="flex items-center gap-2">
+                <li key={f.id} className="flex items-center gap-2">
                   <Fan className="size-3.5 text-muted" />
                   <span className="flex-1">{f.label}</span>
                   <span>{f.value} rpm</span>
@@ -301,21 +305,33 @@ export function Fail2ban() {
   const data = q.data
   // the 7 days end when the data was read, which keeps the render pure
   const until = q.dataUpdatedAt
-  const week = useMemo(() => (data?.events ?? []).map((e) => ({ ...e, at: serverTime(e.at) })).filter((e) => e.at >= until - 7 * 86400_000), [data, until])
+  // today and the 6 days before, whole days: the figures and the chart count the same bans
+  const days = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(until)
+        d.setHours(0, 0, 0, 0)
+        d.setDate(d.getDate() - 6 + i)
+        return d
+      }),
+    [until],
+  )
+  const week = useMemo(() => (data?.events ?? []).map((e) => ({ ...e, at: serverTime(e.at) })).filter((e) => e.at >= days[0].getTime()), [data, days])
+  // the server keeps the newest bans only: when all of them are this recent, older ones of the week are missing
+  const partial = !!data?.capped && week.length === data.events?.length
   const option = useMemo<EChartsCoreOption>(() => {
-    const days: string[] = []
-    const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA')
-    for (let i = 6; i >= 0; i--) days.push(dayOf(until - i * 86400_000))
-    const counts = days.map((d) => week.filter((e) => dayOf(e.at) === d).length)
+    const dayOf = (d: Date) => d.toLocaleDateString('en-CA')
+    const names = days.map(dayOf)
+    const counts = names.map((n) => week.filter((e) => dayOf(new Date(e.at)) === n).length)
     return {
       animation: false,
       grid: { left: 4, right: 4, top: 8, bottom: 4, containLabel: true },
       tooltip: { trigger: 'axis', backgroundColor: c.surface, borderColor: c.line, textStyle: { color: c.text, fontSize: 12 } },
-      xAxis: { type: 'category', data: days.map((d) => d.slice(5)), axisLine: { lineStyle: { color: c.line } }, axisLabel: { color: c.muted, fontSize: 11 } },
+      xAxis: { type: 'category', data: names.map((n) => n.slice(5)), axisLine: { lineStyle: { color: c.line } }, axisLabel: { color: c.muted, fontSize: 11 } },
       yAxis: { type: 'value', minInterval: 1, axisLabel: { color: c.muted, fontSize: 11 }, splitLine: { lineStyle: { color: c.line, opacity: 0.5 } } },
       series: [{ name: 'Bans', type: 'bar', data: counts, itemStyle: { color: c.danger, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 26 }],
     }
-  }, [week, c, until])
+  }, [week, c, days])
 
   if (q.isPending)
     return (
@@ -352,8 +368,8 @@ export function Fail2ban() {
   const top = [...byIp].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
   const stats = [
     { label: 'Blocked right now', value: bannedNow },
-    { label: 'Bans in 7 days', value: week.length },
-    { label: 'Addresses in 7 days', value: ips.size },
+    { label: 'Bans in 7 days', value: `${week.length}${partial ? '+' : ''}` },
+    { label: 'Addresses in 7 days', value: `${ips.size}${partial ? '+' : ''}` },
     { label: 'Busiest jail', value: busiest ? busiest[0] : '—' },
   ]
   return (
@@ -375,6 +391,7 @@ export function Fail2ban() {
         <figure>
           <figcaption className="mb-1 text-xs font-medium text-muted">Bans per day</figcaption>
           <EChart option={option} className="h-48" />
+          {partial && <p className="mt-1 text-xs text-muted">Only the {week.length} newest bans are counted: there were more.</p>}
         </figure>
         <div>
           <h3 className="mb-2 text-xs font-medium text-muted">Most blocked addresses, 7 days</h3>

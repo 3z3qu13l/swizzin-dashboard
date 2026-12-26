@@ -25,6 +25,9 @@ function useServiceAction(app: AppRow) {
     onSettled: () => qc.invalidateQueries({ queryKey: ['apps'] }),
   })
   const [ask, setAsk] = useState<ServiceAction | null>(null)
+  const me = useMeta().data?.user
+  // for the admin, the app's own button acts on every user's instance
+  const users = [...new Set(app.units.flatMap((u) => (u.user && (!ask?.unit || ask.unit === u.unit) ? [u.user] : [])))]
   const run = (v: ServiceAction) => (v.action === 'start' ? svc.mutate(v) : setAsk(v))
   const verb = ask?.action === 'stop' ? 'Stop' : 'Restart'
   const dialog = (
@@ -38,6 +41,11 @@ function useServiceAction(app: AppRow) {
           : 'It is down while it starts again: whoever uses it is cut off for that time.'
       }
     >
+      {users.some((u) => u !== me) && (
+        <p className="mb-4 text-sm text-warn">
+          It concerns {users.length} user{users.length === 1 ? '' : 's'}: {users.join(', ')}.
+        </p>
+      )}
       <ConfirmActions error={null} busy={false} label={verb} onCancel={() => setAsk(null)} onConfirm={() => (ask && svc.mutate(ask), setAsk(null))} />
     </Dialog>
   )
@@ -59,7 +67,7 @@ function JournalDialog({ app, unit, onClose }: { app: AppRow; unit: string | nul
       onOpenChange={(o) => !o && onClose()}
       wide
       title={`${unit ?? ''} logs`}
-      description="The last 100 lines of its systemd journal. They may show API keys or links with tokens: do not paste them in public."
+      description="The last 100 lines of its systemd journal, 200 KB at most. They may show API keys or links with tokens: do not paste them in public."
     >
       {q.error ? (
         <ErrorNote error={q.error} />

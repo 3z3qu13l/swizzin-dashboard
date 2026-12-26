@@ -139,6 +139,16 @@ function AdminHome() {
               {d.device} fails its SMART check
             </Chip>
           ))}
+          {a.memoryErrors > 0 && (
+            <Chip to="/system?tab=health" tone="danger">
+              {a.memoryErrors} uncorrected memory error{a.memoryErrors === 1 ? '' : 's'}
+            </Chip>
+          )}
+          {a.wornDisks.map((d) => (
+            <Chip key={d.device} to="/system?tab=health" tone="warn">
+              {d.device} has {d.reallocated} reallocated sector{d.reallocated === 1 ? '' : 's'}
+            </Chip>
+          ))}
           {a.raid.map((r) => (
             <Chip key={r.name} to="/system?tab=health" tone={r.health === 'rebuilding' ? 'warn' : 'danger'}>
               RAID {r.name} is {r.health}
