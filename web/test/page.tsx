@@ -18,9 +18,9 @@ export class Refusal {
 /**
  * Renders a part of the page against a fake server. `routes`: the answer to each `GET /api/...` or `POST /api/...`, a 404
  * for the others; change it during the test, then `refresh` reads everything again instead of waiting for the next poll.
- * `asked`: the bodies sent to a route, in order.
+ * `asked`: the bodies sent to a route, in order. `address`: where the page is open, with its filters.
  */
-export function page(part: ReactNode, routes: Record<string, unknown>) {
+export function page(part: ReactNode, routes: Record<string, unknown>, address = '/') {
   const requests: { route: string; body: unknown }[] = []
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const route = `${init.method} ${path}`
@@ -32,7 +32,7 @@ export function page(part: ReactNode, routes: Record<string, unknown>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{part}</MemoryRouter>
+      <MemoryRouter initialEntries={[address]}>{part}</MemoryRouter>
     </QueryClientProvider>,
   )
   const asked = (route: string) => requests.filter((r) => r.route === route).map((r) => r.body)

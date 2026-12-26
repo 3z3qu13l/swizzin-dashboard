@@ -18,7 +18,10 @@
 - Disk health no longer wakes a disk that sleeps: it shows as asleep, with what it said when last awake. A failing one still shows as failing. After a restart of swizdash, this update included, it shows no result until it is awake. Some USB adapters may still wake their disk.
 - shinkro shows its version and its updates: it was never checked, without a word.
 - The Downloads page no longer says "every user" to a user who only sees their own torrents.
-- Tests: the window that follows an install or a removal, and the confirmation of a stop or a restart, in both layouts. They are the web app's first.
+- Once the server is back after a restart asked from the page, the page reads everything again once: it asked in a loop until the window was closed.
+- Copy diagnostics also leaves out the server's name in the names of the disks: Debian's installer names an LVM volume after it.
+- Downloads: the list says that it is cut at 1000 torrents when nothing matches too, a client that is gone no longer empties it, and "No torrent client is running" says that one may not have answered. Disk health says that smartmontools is missing on a server with RAID too.
+- Tests: the web app has its first ones: the window that follows an install or a removal, the confirmation of a stop or a restart in both layouts, and the System, Downloads and Updates pages.
 
 ## 0.1.35
 
