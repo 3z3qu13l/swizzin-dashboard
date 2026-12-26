@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.36
 
 - A service's logs show again when they are over 128 KB (their last 200 KB): the page said "The helper failed (exit code 126)". Their lines, which may hold API keys, no longer go through a command's arguments, which any account of the server could read for an instant.
 - Restart and Shut down are refused while box installs, removes or upgrades an app, and the window says so before when the job was started from the page: stopping apt halfway leaves packages half installed. They also say so when systemd could not schedule them, instead of announcing a restart.
@@ -22,6 +22,7 @@
 - Copy diagnostics also leaves out the server's name in the names of the disks: Debian's installer names an LVM volume after it.
 - Downloads: the list says that it is cut at 1000 torrents when nothing matches too, a client that is gone no longer empties it, and "No torrent client is running" says that one may not have answered. Disk health says that smartmontools is missing on a server with RAID too.
 - Tests: the web app has its first ones: the window that follows an install or a removal, the confirmation of a stop or a restart in both layouts, and the System, Downloads and Updates pages.
+- Dependencies: lucide-react 1.95.0, @vitejs/plugin-react 6.4.0, oxlint 1.99.0; vitest 5.1.2, @testing-library/react 16.3.3 and jsdom 31.3.0 for the tests.
 
 ## 0.1.35
 
