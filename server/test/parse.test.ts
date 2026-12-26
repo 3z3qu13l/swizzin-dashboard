@@ -135,6 +135,18 @@ unused devices: <none>
   assert.equal(md1.health, 'healthy')
 })
 
+test('mdstat: a disk with several marks, and names with a dash', () => {
+  const [md0, md1] = parseMdstat(
+    'md0 : active raid1 sdb1[1](W)(F) sda1[0]\n      1000 blocks [2/1] [U_]\n\nmd1 : active raid0 dm-1[1] dm-0[0]\n      1000 blocks super 1.2 512k chunks\n',
+    '',
+  )
+  assert.deepEqual(md0.devices, [
+    { name: 'sdb1', state: 'faulty' },
+    { name: 'sda1', state: 'active' },
+  ])
+  assert.deepEqual([md1.devices.map((d) => d.name), md1.total, md1.up], [['dm-1', 'dm-0'], 2, 2])
+})
+
 test('job result: exit code and lock file must agree', () => {
   assert.equal(jobResult('Installing...\n', 'install'), null)
   assert.deepEqual(jobResult('...\n[swizdash] exit 0 lock 1\n', 'install'), { state: 'success', exitCode: 0 })
