@@ -15,6 +15,7 @@
 - Fail2Ban: the figures and the chart count the same 7 days, and say when only the 5000 newest bans are known.
 - The count of app updates is read again when an install or a removal ends while the Apps page is open.
 - The root helper refuses to back up an app managed with box only: it would have stopped nginx for it. No button asked for it.
+- Tests: the window that follows an install or a removal, and the confirmation of a stop or a restart, in both layouts. They are the web app's first.
 
 ## 0.1.35
 
