@@ -402,16 +402,24 @@ cmd_smart() {
         return 0
     }
     # shellcheck disable=SC2016 # $d is a jq variable
-    local d tmp i disks=() unknown='{device: $d, model: null, passed: null, temperature: null, power_on_hours: null, reallocated: null, type: null}'
+    local d tmp i rc disks=() unknown='{device: $d, model: null, passed: null, temperature: null, power_on_hours: null, reallocated: null, type: null}'
+    # a disk that sleeps stays asleep: smartctl then leaves with 3, which it gives for nothing else
+    local -a smartctl=(smartctl -j -n standby,3 -H -A -i)
     tmp=$(mktemp -d) || die "no temporary folder"
     # every disk at once, 25 s in all: a disk that does not answer (even one smartctl cannot be
     # killed on) is listed with no data, shown as unknown, and the others still show
     mapfile -t disks < <(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}')
     for d in "${disks[@]}"; do
         # a smartctl still stuck on this disk from an earlier refresh: no second one
-        pgrep -u root -xf "smartctl -j -H -A -i $d" > /dev/null && continue
+        pgrep -u root -xf "${smartctl[*]} $d" > /dev/null && continue
         (
-            out=$(timeout --kill-after=5 15 smartctl -j -H -A -i "$d" 2> /dev/null) || true
+            rc=0
+            out=$(timeout --kill-after=5 15 "${smartctl[@]}" "$d" 2> /dev/null) || rc=$?
+            if ((rc == 3)); then
+                jq -nc --arg d "$d" "$unknown + {standby: true}" > "${tmp}/${d//\//_}.part" 2> /dev/null &&
+                    mv "${tmp}/${d//\//_}.part" "${tmp}/${d//\//_}.json"
+                exit
+            fi
             [[ -n $out ]] && jq -c --arg d "$d" '{device: $d, model: (.model_name // .model_family // null), passed: .smart_status.passed, temperature: (.temperature.current // null), power_on_hours: (.power_on_time.hours // null), reallocated: ([.ata_smart_attributes.table[]? | select(.id == 5) | .raw.value][0] // null), type: (.device.type // null)}' <<< "$out" > "${tmp}/${d//\//_}.part" 2> /dev/null &&
                 mv "${tmp}/${d//\//_}.part" "${tmp}/${d//\//_}.json"
         ) > /dev/null 2>&1 &
