@@ -42,7 +42,7 @@ api_ok() {
 result "swizdash.socket is active" systemctl is-active -q swizdash.socket
 result "swizdash.service is active" systemctl is-active -q swizdash
 result "the service is not in the www-data group" bash -c '! id -nG swizdash | grep -qw www-data'
-result "the socket: group www-data, mode 660" test "$(stat -c '%G %a' /run/swizdash/http.sock)" == "www-data 660"
+result "the socket: nginx's account only, mode 600" test "$(stat -c '%U %G %a' /run/swizdash/http.sock)" == "www-data root 600"
 result "the token: root and swizdash only" test "$(stat -c '%U %G %a' /etc/swizdash/token)" == "root swizdash 640"
 result "the nginx token file: root only" test "$(stat -c '%U %a' /etc/nginx/swizdash-token.conf)" == "root 600"
 result "the code belongs to root" test -z "$(find /opt/swizdash ! -user root -print -quit)"
