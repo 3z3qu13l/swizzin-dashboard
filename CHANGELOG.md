@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.37
+
+- The socket nginx reaches swizdash through opens to nginx's account only, no longer to the group `www-data`, in which an admin may have put users. swizdash already refused a request without its token. `box upgrade swizdash` writes it, with swizzin's 3z3qu13l/swizzin#477 (`box update`); `scripts/smoke.sh` checks it.
+
 ## 0.1.36
 
 - A service's logs show again when they are over 128 KB (their last 200 KB): the page said "The helper failed (exit code 126)". Their lines, which may hold API keys, no longer go through a command's arguments, which any account of the server could read for an instant.
