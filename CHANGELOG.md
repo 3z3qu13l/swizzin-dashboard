@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.38
 
 - Before the dashboard reads an app with a user's password or API key, it checks more strictly that the port is held by that user's own program: it reads the account from the field `ss` keeps for it, not from anywhere on the line. A port another account holds gets nothing, as before. `box upgrade swizdash` applies it.
 
