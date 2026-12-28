@@ -259,8 +259,17 @@ exit 1`,
   assert.match(h.calls(), /^systemd-run .*--wait .*nginx -t$/m)
 })
 
-/** The downloads of the user when `unit` runs, on the port its config file names. `answer` is what the client replies. */
-async function downloads(unit: string, config: string, settings: (port: number) => string, answer: (path: string, body: string) => string) {
+/**
+ * The downloads of the user when `unit` runs, on the port its config file names. `answer` is what the client replies.
+ * `commands` overrides the helper's stubs, e.g. `ss`, to drive listens_as.
+ */
+async function downloads(
+  unit: string,
+  config: string,
+  settings: (port: number) => string,
+  answer: (path: string, body: string) => string,
+  commands: Record<string, string> = {},
+) {
   const server = createServer((req, res) => {
     // Transmission's first answer only gives the session id to send back
     if (req.url === '/transmission/rpc' && !req.headers['x-transmission-session-id']) return res.writeHead(409, { 'X-Transmission-Session-Id': 'abc' }).end()
@@ -274,7 +283,7 @@ async function downloads(unit: string, config: string, settings: (port: number) 
     })
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const h = sandbox()
+  const h = sandbox(commands)
   h.write(`units/${unit}@${user}.service`, '')
   h.write(`home/${user}/.config/${config}`, settings((server.address() as AddressInfo).port))
   const r = await h.run('downloads')
@@ -283,12 +292,13 @@ async function downloads(unit: string, config: string, settings: (port: number) 
   return JSON.parse(r.stdout)
 }
 
-const transmission = (torrents: string) =>
+const transmission = (torrents: string, commands: Record<string, string> = {}) =>
   downloads(
     'transmission',
     'transmission-daemon/settings.json',
     (port) => JSON.stringify({ 'rpc-port': port }),
     (_path, body) => (body.includes('torrent-get') ? torrents : '{"arguments": {"download-dir": "/data"}}'),
+    commands,
   )
 const torrent = { name: 'x', status: 6, percentDone: 1, sizeWhenDone: 10, uploadRatio: 1, rateDownload: 0, rateUpload: 5, error: 0 }
 const answerOf = (list: object[]) => JSON.stringify({ arguments: { torrents: list } })
@@ -349,6 +359,15 @@ test('downloads: the torrents of rTorrent are summed up', { skip }, async () => 
 
 test('downloads: only the first answer is read', { skip }, async () => {
   assert.equal((await transmission(answerOf([torrent]) + answerOf([]))).length, 1)
+})
+
+test('downloads: listens_as reads the uid at ss own field, not anywhere in the line', { skip }, async () => {
+  // a socket owned by another account (its sixth field), with the user's uid only in text further on the line,
+  // which a local user can influence: the password or key must not be sent there
+  const trailing = 'ino:1 sk:1 cgroup:/user.slice/user-0.slice/app-uid:$(id -u).scope'
+  assert.deepEqual(await transmission(answerOf([torrent]), { ss: `echo "LISTEN 0 128 127.0.0.1:1 0.0.0.0:* uid:4294967294 ${trailing}"` }), [])
+  // the real owner, in that field, is still accepted
+  assert.equal((await transmission(answerOf([torrent]), { ss: `echo "LISTEN 0 128 127.0.0.1:1 0.0.0.0:* uid:$(id -u) ${trailing}"` })).length, 1)
 })
 
 test('downloads: a list over 32 MB, or one that takes too much memory, gives nothing and not a wrong count', { skip }, async () => {
