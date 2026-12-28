@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Before the dashboard reads an app with a user's password or API key, it checks more strictly that the port is held by that user's own program: it reads the account from the field `ss` keeps for it, not from anywhere on the line. A port another account holds gets nothing, as before. `box upgrade swizdash` applies it.
+
 ## 0.1.37
 
 - The socket nginx reaches swizdash through opens to nginx's account only, no longer to the group `www-data`, in which an admin may have put users. swizdash already refused a request without its token. `box upgrade swizdash` writes it, with swizzin's 3z3qu13l/swizzin#477 (`box update`); `scripts/smoke.sh` checks it.

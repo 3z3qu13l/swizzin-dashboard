@@ -148,14 +148,15 @@ read_file() {
 }
 
 # Whether every TCP listener on a port belongs to a user. Root sends passwords and API
-# keys to 127.0.0.1:<port>: a process another user bound first must get nothing. ss
-# prints no uid for root's sockets, which then count as someone else's.
+# keys to 127.0.0.1:<port>: a process another user bound first must get nothing. The uid
+# is ss's sixth field, nowhere else in the line. ss prints none for root's sockets,
+# which then count as someone else's.
 listens_as() {
     local u=$1 port=$2 uid lines
     uid=$(id -u -- "$u" 2> /dev/null) || return 1
     lines=$(ss -Hltne "sport = :${port}" 2> /dev/null)
     [[ -n $lines ]] || return 1
-    [[ $(grep -cP "\buid:${uid}\b" <<< "$lines") -eq $(wc -l <<< "$lines") ]]
+    awk -v u="uid:${uid}" '$6 != u {exit 1}' <<< "$lines"
 }
 
 # a value from a config file on stdin
