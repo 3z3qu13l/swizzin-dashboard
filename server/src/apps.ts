@@ -60,8 +60,8 @@ export interface CatalogApp {
    */
   requires?: string[]
   /**
-   * the command that installs the newer GitHub release, when it is not `box upgrade <id>` (ignored for
-   * apt). `box update` only installs a release once swizzin pins it, as for swizdash.
+   * the command that installs the newer version, when it is not `box upgrade <id>`, or apt's for the one package of
+   * `version.dpkg`: an app may have several. `box update` only installs a release once swizzin pins it, as for swizdash.
    */
   upgrade?: string
 }
