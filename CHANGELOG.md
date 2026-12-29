@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.39
 
 - rTorrent, qBittorrent and Jellyfin can be installed from the Apps page: swizzin-light installs them without a question.
 - An install or a removal is stopped after 6 hours, no longer 2: a small server can take longer than that to build qBittorrent. What to run then is right for an install too.
