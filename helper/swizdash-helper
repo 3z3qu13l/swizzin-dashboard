@@ -371,17 +371,19 @@ cmd_job() {
     # The single quotes are on purpose: the job's own bash expands $0, $app and $?. No braces: systemd
     # would expand ${...} itself.
     # The lock file at the end says whether the app is there, box often exits 0 on errors.
-    # A job that hangs would block every later one: box is stopped after 2 hours (exit 124, also when timeout had to kill it: a 137 before that is another kill, such as the OOM killer),
-    # and RuntimeMaxSec stops the whole unit if even that does not end it (30 min of backup, 2 h of box, 2 min to start).
+    # A job that hangs would block every later one: box is stopped after 6 hours, as a small server takes some to build qBittorrent (exit 124, also when timeout had to kill it: a 137 before that is another kill, such as the OOM killer),
+    # and RuntimeMaxSec stops the whole unit if even that does not end it (30 min of backup, 6 h of box, 2 min to start).
+    # OOMPolicy: a compiler killed for lack of memory fails box, which says so, not the whole unit at once.
     # shellcheck disable=SC2016
     systemd-run --quiet --collect --unit="swizdash-job-${id}" \
-        --property=RuntimeMaxSec=2h40min \
+        --property=RuntimeMaxSec=6h40min \
+        --property=OOMPolicy=continue \
         --property=StandardInput=null \
         --property="StandardOutput=file:${jobs_dir}/${id}.log" \
         --property=StandardError=inherit \
         --setenv=TERM=dumb --setenv=HOME=/root \
         --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/local/bin/swizzin:/usr/sbin:/usr/bin:/sbin:/bin \
-        /bin/bash -c 'app=$1; shift; if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$app"; then rc=1; else SECONDS=0; timeout --kill-after=1m 2h /usr/local/bin/swizzin/box "$0" "$app"; rc=$?; ((rc == 137 && SECONDS >= 7200)) && rc=124; fi; [[ -f /install/.$app.lock ]] && l=1 || l=0; ((l && $#)) && timeout 2m systemctl start "$@"; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" "${running[@]}" || fail "could not start the job"
+        /bin/bash -c 'app=$1; shift; if [[ $0 == remove ]] && ! timeout 30m /usr/local/sbin/swizdash-helper backup "$app"; then rc=1; else SECONDS=0; timeout --kill-after=1m 6h /usr/local/bin/swizzin/box "$0" "$app"; rc=$?; ((rc == 137 && SECONDS >= 21600)) && rc=124; fi; [[ -f /install/.$app.lock ]] && l=1 || l=0; ((l && $#)) && timeout 2m systemctl start "$@"; echo "[swizdash] exit $rc lock $l"' "$kind" "$app" "${running[@]}" || fail "could not start the job"
     # leaves the 20 newest jobs
     find "$jobs_dir" -maxdepth 1 -name '*.job' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2 |
         while read -r f; do rm -f "$f" "${f%.job}.log"; done

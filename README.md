@@ -2,7 +2,7 @@
 
 # swizdash
 
-**A modern web dashboard for [swizzin](https://swizzin.ltd) seedboxes.**
+**A modern web dashboard for [swizzin-light](https://github.com/3z3qu13l/swizzin-light) seedboxes.**
 
 Your server, your apps and your torrents on one page, behind the swizzin login: the master manages the server, every other user their own apps.
 
@@ -52,7 +52,7 @@ Your server, your apps and your torrents on one page, behind the swizzin login: 
 
 ## Install
 
-On a swizzin server whose `/etc/swizzin` comes from [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin):
+On a [swizzin-light](https://github.com/3z3qu13l/swizzin-light) server:
 
 ```
 box install swizdash
@@ -60,11 +60,11 @@ box install swizdash
 
 The address is printed at the end (`https://<server>:8444` unless that port is taken). `box upgrade swizdash` installs the release swizzin pins (after `box update`) and `box remove swizdash` removes it.
 
-Tested on Debian 13 and Ubuntu 26.04. Needs Node.js 24 or newer, which `box` installs if needed.
+Tested on Debian 13. Needs Node.js 24 or newer, which `box` installs if needed.
 
 ## Who can log in
 
-Every swizzin user (an account with its home in `/home`), with their own swizzin password.
+swizzin-light has one user, the master below, who logs in with their swizzin password. The dashboard also knows the servers with several users that swizzin set up: each one logs in with their own password (an account with its home in `/home`).
 
 | | The master | Another user |
 |---|---|---|
@@ -90,7 +90,7 @@ swizdash keeps its own port on purpose: its protection against requests sent fro
 
 ### The catalog
 
-`catalog/apps.json` describes the apps `box` can install, and the pages that come with them (a torrent client's directory listing): category, systemd units (a trailing `@` is a per-user unit), web path, files, where the API key is, how to read the version, and whether the installer asks questions. An app missing from the catalog is not shown. Each field is described on `CatalogApp` in `server/src/apps.ts`.
+`catalog/apps.json` describes the apps `box` can install, and the pages that come with them (a torrent client's directory listing): category, systemd units (a trailing `@` is a per-user unit), web path, files, where the API key is, how to read the version, and whether the installer asks questions. An app missing from the catalog is not shown, and one `box` has no script for cannot be installed: the catalog also holds the apps swizzin had and swizzin-light has not. Each field is described on `CatalogApp` in `server/src/apps.ts`.
 
 ### Code layout
 
@@ -107,7 +107,7 @@ swizdash keeps its own port on purpose: its protection against requests sent fro
 | `web/src/pages`, `components`, `lib` | the pages, shared components, API client and queries (`lib/queries.ts`) |
 | `web/public/theme.js` | applies the saved layout and theme before the first paint |
 
-nginx, systemd, sudo and the pinned release are set up by swizzin: `sources/functions/swizdash` and `scripts/{install,remove,upgrade}/swizdash.sh` in [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin).
+nginx, systemd, sudo and the pinned release are set up by swizzin: `sources/functions/swizdash` and `scripts/{install,remove,upgrade}/swizdash.sh` in [3z3qu13l/swizzin-light](https://github.com/3z3qu13l/swizzin-light).
 
 ## Development
 
@@ -128,7 +128,7 @@ To try a local build: `SWIZDASH_ARCHIVE=/root/swizdash.tar.gz box install swizda
 1. Set the version in `package.json`, `web/package.json` and `web/package-lock.json` (twice), and give the `CHANGELOG.md` section that number.
 2. Push a matching tag (`v0.1.2`) on a commit of `main`. The Release workflow checks that both versions match the tag, then checks, tests, builds and publishes `swizdash.tar.gz` and its `.sha256`, with a build provenance attestation (`gh attestation verify swizdash.tar.gz -R 3z3qu13l/swizzin-dashboard`).
 3. Rebuild the tag locally from a clean clone (below) and check that its checksum matches the release's `.sha256`. Do not pin a release that does not match.
-4. In [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), set `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`: `box install` and `box upgrade` only install that release.
+4. In [3z3qu13l/swizzin-light](https://github.com/3z3qu13l/swizzin-light), set `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`: `box install` and `box upgrade` only install that release.
 
 The archive is reproducible: GNU tar sorts its files, dates them from the last commit (or `SOURCE_DATE_EPOCH`) and sets their owner to root, and gzip leaves out the name and date. To check a checksum, rebuild its tag on Linux from a clean clone (an untracked file in `server/src`, `helper` or `catalog` changes it), like the Release workflow (the same Node version, pinned in `.github/workflows/release.yml` and printed with the tar and gzip versions in its "Toolchain" step), then compare with `swizdash_sha256` and the release's `.sha256`:
 

@@ -442,6 +442,15 @@ test('a backup stopped by its time limit removes nothing, leaves no archive and 
   assert.deepEqual(r.backups, [])
 })
 
+test('box is stopped after 6 hours, even when it ignores the signal, and the page is told so', { skip }, async () => {
+  const r = await removal('trap "" TERM\nwhile :; do sleep 0.2; done', {}, (s) => {
+    for (const limit of ['--kill-after=1m 6h ', 'SECONDS >= 21600', 'RuntimeMaxSec=6h40min']) assert.ok(s.includes(limit), limit)
+    return s.replace('--kill-after=1m 6h ', '--kill-after=1 2 ').replace('SECONDS >= 21600', 'SECONDS >= 2')
+  })
+  assert.match(r.log, /\[swizdash\] exit 124 lock 1\n$/)
+  assert.equal(r.running, true)
+})
+
 test('a backup archive is capped at 2 GB', { skip }, async () => {
   const r = await removal('exit 1', { gzip: 'ulimit -f > "$ROOT/limit"; cat' })
   assert.equal(Number(readFileSync(join(r.root, 'limit'), 'utf8')) * 1024, 2 * 1024 ** 3)

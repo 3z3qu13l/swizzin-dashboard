@@ -332,8 +332,7 @@
       },
       "version": {
         "dpkg": "jellyfin-server"
-      },
-      "interactive": true
+      }
     },
     {
       "id": "jfago",
@@ -753,8 +752,7 @@
       "version": {
         "cmd": "qbittorrent-nox --version",
         "re": "v([0-9]+(?:\\.[0-9]+)*)"
-      },
-      "interactive": true
+      }
     },
     {
       "id": "qbittorrent-files",
@@ -897,7 +895,6 @@
         "cmd": "rtorrent -h",
         "re": "version ([0-9]+(?:\\.[0-9]+)*)"
       },
-      "interactive": true,
       "removeInteractive": true
     },
     {

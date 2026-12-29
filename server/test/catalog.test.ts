@@ -74,3 +74,10 @@ test('a perUser entry is a web page without a service of its own', () => {
     assert.equal(a.units.length, 0, `${a.id}: perUser with units`)
   }
 })
+
+test('the page installs every app of swizzin-light whose installer asks nothing', () => {
+  const asks = (id: string) => catalog.apps.find((a: { id: string }) => a.id === id).interactive === true
+  for (const id of ['ffmpeg', 'filebrowserquantum', 'jellyfin', 'qbittorrent', 'rtorrent', 'rutorrent', 'vsftpd']) assert.equal(asks(id), false, id)
+  // a domain, and how its DNS is managed
+  assert.equal(asks('letsencrypt'), true)
+})

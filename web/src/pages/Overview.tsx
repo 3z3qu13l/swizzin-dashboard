@@ -124,7 +124,7 @@ export function DownloadsSummary() {
       <CardHead
         icon={<Download className="size-4" />}
         title={q.data ? `${active} active download${active === 1 ? '' : 's'}` : 'Downloads'}
-        hint={`rTorrent, qBittorrent, Transmission and Deluge, ${admin ? 'every user' : 'yours'}`}
+        hint={admin ? 'In every torrent client' : 'In your torrent clients'}
         right={
           list.length > 0 ? (
             <Link to="/downloads" className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface-2 hover:text-text">
