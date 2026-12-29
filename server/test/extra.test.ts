@@ -16,7 +16,7 @@ process.env.SWIZDASH_JOBS = dir
 process.env.SWIZDASH_APT_LISTS = join(dir, 'lists')
 const { appUpdate, aptPolicy, readJob, updates } = await import('../src/extra.ts')
 const { helper, HelperError } = await import('../src/helper.ts')
-const { boxScripts } = await import('../src/apps.ts')
+const { boxScripts, catalogApp } = await import('../src/apps.ts')
 
 /** Every program the server runs answers with `answer` instead, until the test ends. */
 function programs(t: TestContext, answer: (file: string) => { failed?: boolean; stdout: string }) {
@@ -109,6 +109,14 @@ test("without apt's lists, an app from apt is not said to be up to date", async 
   assert.equal(await state('without-lists'), 'unknown')
   writeFileSync(release, '')
   assert.equal(await state('with-lists'), 'current')
+})
+
+test('the command for an app from apt updates its one package, or the ones the catalog names', async (t) => {
+  programs(t, (file) => (file === 'dpkg' ? { stdout: '' } : { stdout: 'x:\n  Installed: 1.1\n  Candidate: 1.2\n' }))
+  const command = async (id: string) => (await appUpdate(catalogApp(id)!, new Set()))?.command
+  assert.equal(await command('nginx'), 'apt-get install --only-upgrade nginx')
+  // its server alone would leave its web interface on the former version
+  assert.equal(await command('jellyfin'), "apt-get install --only-upgrade 'jellyfin*'")
 })
 
 test('a helper that does not answer in time may still be running, one that fails at once has failed', async (t) => {

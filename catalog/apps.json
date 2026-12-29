@@ -332,7 +332,8 @@
       },
       "version": {
         "dpkg": "jellyfin-server"
-      }
+      },
+      "upgrade": "apt-get install --only-upgrade 'jellyfin*'"
     },
     {
       "id": "jfago",

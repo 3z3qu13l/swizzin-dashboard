@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The update command shown for Jellyfin updates all its packages: it named its server only, whose web interface stayed on the former version.
+
 ## 0.1.39
 
 - rTorrent, qBittorrent and Jellyfin can be installed from the Apps page: swizzin-light installs them without a question.

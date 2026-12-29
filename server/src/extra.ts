@@ -268,7 +268,7 @@ export async function appUpdate(app: CatalogApp, upgrade: Set<string>): Promise<
       // without lists, apt gives the installed version as the newest
       state: !p?.installed || !p.candidate || p.checkedAt == null ? 'unknown' : p.newer ? 'update' : 'current',
       checkedAt: p?.checkedAt ?? null,
-      command: `apt-get install --only-upgrade ${pkg}`,
+      command: app.upgrade ?? `apt-get install --only-upgrade ${pkg}`,
     }
   }
   return null
