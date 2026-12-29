@@ -34,7 +34,7 @@ export function JobConfirm({
       title={kind === 'install' ? `Install ${app.name}?` : `Remove ${app.name}?`}
       description={
         kind === 'install'
-          ? `box installs ${app.name} with its default settings for the swizzin users. It can take a few minutes.`
+          ? `box installs ${app.name} with its default settings. It can take a few minutes, and over an hour for an app built on the server (rTorrent, qBittorrent).`
           : `box removes ${app.name} from the server. Depending on the app, its settings may be deleted too.`
       }
     >

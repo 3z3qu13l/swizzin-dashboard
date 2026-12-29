@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- rTorrent, qBittorrent and Jellyfin can be installed from the Apps page: swizzin-light installs them without a question.
+- An install or a removal is stopped after 6 hours, no longer 2: a small server can take longer than that to build qBittorrent. What to run then is right for an install too.
+- When the server lacks memory for a build, the log keeps the end of box's output, with its error: systemd stopped the whole job at once.
+- The README describes the dashboard on swizzin-light, which replaces the 3z3qu13l/swizzin fork.
+
 ## 0.1.38
 
 - Before the dashboard reads an app with a user's password or API key, it checks more strictly that the port is held by that user's own program: it reads the account from the field `ss` keeps for it, not from anywhere on the line. A port another account holds gets nothing, as before. `box upgrade swizdash` applies it.
