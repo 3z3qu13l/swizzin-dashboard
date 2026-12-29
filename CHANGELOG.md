@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.40
 
 - The update command shown for Jellyfin updates all its packages: it named its server only, whose web interface stayed on the former version.
 
